@@ -6,6 +6,7 @@ import com.inframesh.node.dto.worker.WorkerRequest;
 import koboolean.example.service.WorkerService;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
 
 @SpringBootApplication
@@ -24,5 +25,18 @@ public class WorkerToolExampleApplication {
     @Bean
     public NodeRequestHandler<WorkerRequest, ChatResponse> outboundRequestHandler(WorkerService workerService) {
         return NodeRequestHandler.of(WorkerRequest.class, request -> workerService.invoke(request).block());
+    }
+
+    /**
+     * Sends Ollama request bodies with Content-Length instead of chunked. Ollama (Go net/http) notices a closed
+     * client connection only after it has read the request body to its end; with chunked encoding the final
+     * empty chunk arrives after the JSON and is never read, so a cancelled non-streaming /api/chat (OUTBOUND
+     * CANCEL, DIRECT client disconnect) kept generating until done and held the runtime. With Content-Length,
+     * closing the connection stops the generation. Only non-streaming calls use RestClient (streaming goes through
+     * WebClient), and their JSON request/response bodies are read whole anyway.
+     */
+    @Bean
+    public RestClientCustomizer bufferedRequestBodies() {
+        return builder -> builder.bufferContent((uri, method) -> true);
     }
 }
