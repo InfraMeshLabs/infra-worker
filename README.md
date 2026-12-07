@@ -898,6 +898,11 @@ Other inference metadata
 
 should not be silently discarded by the Worker adapter.
 
+Options a request leaves unset keep the Worker's configured defaults (`spring.ai.*.chat.model`, `temperature`, ...). Spring AI 2.0.1's
+`OllamaChatModel` / `OpenAiChatModel` use the Prompt's options as given, without merging those defaults (Ollama refuses options without
+a model: `model cannot be null or empty`; OpenAI needs its own options type), so the examples start from
+`chatModel.getOptions().mutate()` and override only what the request sets.
+
 If an underlying runtime does not support a requested capability, the Worker should handle that limitation explicitly rather than silently changing the meaning of the request.
 
 ---

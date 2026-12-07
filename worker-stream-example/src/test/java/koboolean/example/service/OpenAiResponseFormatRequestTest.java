@@ -1,6 +1,7 @@
 package koboolean.example.service;
 
 import com.inframesh.node.dto.ChatMessage;
+import com.inframesh.node.dto.ChatOptions;
 import com.inframesh.node.dto.ResponseFormat;
 import com.inframesh.node.dto.worker.WorkerRequest;
 import com.sun.net.httpserver.HttpServer;
@@ -129,6 +130,22 @@ class OpenAiResponseFormatRequestTest {
 
         assertThat(REQUESTS.get(0).path("stream").asBoolean()).isTrue();
         assertThat(sentResponseFormat().path("json_schema").path("strict").asBoolean()).isTrue();
+    }
+
+    @Test
+    void plainOptions_keepConfiguredModelAndTemperature_overrideOnlyWhatIsSet() {
+        // The OpenAI-compatible API always carries options, often all empty.
+        workerService.invoke(new WorkerRequest(null, List.of(ChatMessage.user("hi")), new ChatOptions(null, null, null), List.of(), null, null,
+                null, null, null)).block(Duration.ofSeconds(10));
+        assertThat(sentResponseFormat()).isNull();
+
+        REQUESTS.clear();
+        RAW.clear();
+        workerService.stream(new WorkerRequest(null, List.of(ChatMessage.user("hi")), new ChatOptions(null, 12, 0.5), List.of(), null, null,
+                null, null, null)).collectList().block(Duration.ofSeconds(10));
+        assertThat(sentResponseFormat()).isNull();
+        assertThat(REQUESTS.get(0).path("max_tokens").asInt(REQUESTS.get(0).path("max_completion_tokens").asInt())).isEqualTo(12);
+        assertThat(REQUESTS.get(0).path("top_p").asDouble()).isEqualTo(0.5);
     }
 
     @Test

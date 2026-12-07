@@ -58,27 +58,22 @@ public class WorkerService {
     private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(WorkerRequest request) {
         ChatOptions options = request.options();
         Object format = OllamaResponseFormat.of(request);
-        if (format != null) {
-            // Ollama's format needs its own options type: start from the configured defaults (model, temperature, ...) as the plain
-            // path does, and override only what the request sets.
-            OllamaChatOptions.Builder builder = ((OllamaChatOptions) chatModel.getOptions()).mutate();
-            OllamaResponseFormat.apply(request, builder);
-            if (options != null) {
-                if (options.temperature() != null) builder.temperature(options.temperature());
-                if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
-                if (options.topP() != null) builder.topP(options.topP());
-            }
-            return builder.build();
-        }
-        if (options == null) {
+        if (options == null && format == null) {
             return null;
         }
-
-        return org.springframework.ai.chat.prompt.ChatOptions.builder()
-                .temperature(options.temperature())
-                .maxTokens(options.maxTokens())
-                .topP(options.topP())
-                .build();
+        // OllamaChatModel (Spring AI 2.0.1) uses Prompt options as they are, without its configured defaults (options without a
+        // model fail with "model cannot be null or empty"): start from those defaults (model, temperature, ...) and override only
+        // what the request sets.
+        OllamaChatOptions.Builder builder = ((OllamaChatOptions) chatModel.getOptions()).mutate();
+        if (format != null) {
+            OllamaResponseFormat.apply(request, builder);
+        }
+        if (options != null) {
+            if (options.temperature() != null) builder.temperature(options.temperature());
+            if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
+            if (options.topP() != null) builder.topP(options.topP());
+        }
+        return builder.build();
     }
 
     private Usage toUsage(org.springframework.ai.chat.model.ChatResponse response) {

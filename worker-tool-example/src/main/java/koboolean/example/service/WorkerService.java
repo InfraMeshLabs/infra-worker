@@ -139,14 +139,14 @@ public class WorkerService {
             return builder.build();
         }
 
-        OllamaChatOptions.Builder builder = OllamaChatOptions.builder()
-                .model(defaults.getModel())
+        // Keep the configured temperature and the rest too, overriding only what the request sets.
+        OllamaChatOptions.Builder builder = defaults.mutate()
                 .toolCallbacks(toolCallbacks);
 
         if (options != null) {
-            builder.temperature(options.temperature())
-                    .maxTokens(options.maxTokens())
-                    .topP(options.topP());
+            if (options.temperature() != null) builder.temperature(options.temperature());
+            if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
+            if (options.topP() != null) builder.topP(options.topP());
         }
 
         return builder.build();

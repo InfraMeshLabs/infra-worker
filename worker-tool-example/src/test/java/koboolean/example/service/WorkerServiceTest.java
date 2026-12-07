@@ -1,6 +1,7 @@
 package koboolean.example.service;
 
 import com.inframesh.node.dto.ChatMessage;
+import com.inframesh.node.dto.ChatOptions;
 import com.inframesh.node.dto.ChatResponse;
 import com.inframesh.node.dto.ToolChoice;
 import com.inframesh.node.dto.ToolDefinition;
@@ -8,6 +9,7 @@ import com.inframesh.node.dto.worker.WorkerRequest;
 import com.inframesh.node.enums.FinishReason;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -24,6 +26,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -98,5 +101,24 @@ class WorkerServiceTest {
         assertThat(response).isNotNull();
         assertThat(response.finishReason()).isEqualTo(FinishReason.TOOL_CALLS);
         assertThat(response.toolCalls()).hasSize(1);
+    }
+
+    @Test
+    void plainOptions_keepConfiguredModelAndTemperature_overrideOnlyWhatIsSet() {
+        org.springframework.ai.chat.model.ChatResponse aiResponse = toolCallResponse();
+        when(chatModel.getOptions()).thenReturn(OllamaChatOptions.builder().model("test-model").temperature(0.7).build());
+        when(chatModel.call(any(Prompt.class))).thenReturn(aiResponse);
+        workerService = new WorkerService(chatModel);
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+
+        // The OpenAI-compatible API always carries options; here only max tokens is set.
+        workerService.invoke(new WorkerRequest(null, List.of(ChatMessage.user("hi")), new ChatOptions(null, 32, null), List.of(), null, null))
+                .block();
+
+        verify(chatModel).call(prompt.capture());
+        OllamaChatOptions sent = (OllamaChatOptions) prompt.getValue().getOptions();
+        assertThat(sent.getModel()).isEqualTo("test-model");
+        assertThat(sent.getTemperature()).isEqualTo(0.7);
+        assertThat(sent.getMaxTokens()).isEqualTo(32);
     }
 }

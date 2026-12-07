@@ -76,27 +76,22 @@ public class WorkerService {
 
     private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(WorkerRequest request) {
         ChatOptions options = request.options();
-        if (request.responseFormat() != null && request.responseFormat().type() != ResponseFormat.Type.TEXT) {
-            // response_format needs the OpenAI options type: start from the configured defaults (model, temperature, ...) as the
-            // plain path does, and override only what the request sets.
-            OpenAiChatOptions.Builder builder = ((OpenAiChatOptions) chatModel.getOptions()).mutate();
-            if (options != null) {
-                if (options.temperature() != null) builder.temperature(options.temperature());
-                if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
-                if (options.topP() != null) builder.topP(options.topP());
-            }
-            OpenAiResponseFormat.apply(request.responseFormat(), builder);
-            return builder.build();
-        }
-        if (options == null) {
+        boolean format = request.responseFormat() != null && request.responseFormat().type() != ResponseFormat.Type.TEXT;
+        if (options == null && !format) {
             return null;
         }
-
-        return org.springframework.ai.chat.prompt.ChatOptions.builder()
-                .temperature(options.temperature())
-                .maxTokens(options.maxTokens())
-                .topP(options.topP())
-                .build();
+        // OpenAiChatModel (Spring AI 2.0.1) casts Prompt options to its own type and uses them without its configured defaults:
+        // start from those defaults (model, temperature, ...) and override only what the request sets.
+        OpenAiChatOptions.Builder builder = ((OpenAiChatOptions) chatModel.getOptions()).mutate();
+        if (options != null) {
+            if (options.temperature() != null) builder.temperature(options.temperature());
+            if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
+            if (options.topP() != null) builder.topP(options.topP());
+        }
+        if (format) {
+            OpenAiResponseFormat.apply(request.responseFormat(), builder);
+        }
+        return builder.build();
     }
 
     private Usage toUsage(org.springframework.ai.chat.model.ChatResponse response) {
