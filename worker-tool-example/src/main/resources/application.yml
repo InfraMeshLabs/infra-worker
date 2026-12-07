@@ -6,9 +6,12 @@ infra:
     # Structured output this Worker's Ollama adapter really serves (OllamaResponseFormat), checked against Ollama 0.40.21
     # with gemma4:e4b. Remove a line if your Ollama / model does not honour it. Never add STRUCTURED_OUTPUT_JSON_SCHEMA_STRICT:
     # Ollama has no strict mode (strict requests are refused), and a request with tools plus a format is refused too.
+    # DIRECT_PROTOCOL_V2: this Worker also serves /api/v2/* (WorkerController), where Console sends format requests over DIRECT.
+    # STRUCTURED_OUTPUT_WITH_TOOLS is not declared: with a format set, Ollama stopped calling tools.
     capabilities:
       - STRUCTURED_OUTPUT_JSON_OBJECT
       - STRUCTURED_OUTPUT_JSON_SCHEMA
+      - DIRECT_PROTOCOL_V2
 
 spring:
   ai:

@@ -84,4 +84,21 @@ class WorkerControllerTest {
                 .hasRootCauseInstanceOf(com.inframesh.node.connection.NodeRequestException.class);
         org.mockito.Mockito.verifyNoInteractions(workerService);
     }
+
+    @Test
+    void v2Invoke_servesDeclaredFormats_andRefusesUndeclaredOnesBeforeTheService() throws Exception {
+        when(workerService.invoke(any(WorkerRequest.class))).thenReturn(new ChatResponse("{}", new Usage(1L, 1L, 2L)));
+
+        mockMvc.perform(post("/api/v2/invoke").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"responseFormat\":{\"type\":\"JSON_OBJECT\"}}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        org.mockito.Mockito.verify(workerService).invoke(any(WorkerRequest.class));
+
+        // Declared JSON_OBJECT but not STRUCTURED_OUTPUT_WITH_TOOLS: a format offered with tools never reaches the runtime.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> mockMvc.perform(post("/api/v2/invoke").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"f\",\"parameters\":{\"type\":\"object\"}}],"
+                                + "\"responseFormat\":{\"type\":\"JSON_OBJECT\"}}")))
+                .hasRootCauseInstanceOf(com.inframesh.node.connection.NodeRequestException.class);
+        org.mockito.Mockito.verifyNoMoreInteractions(workerService);
+    }
 }

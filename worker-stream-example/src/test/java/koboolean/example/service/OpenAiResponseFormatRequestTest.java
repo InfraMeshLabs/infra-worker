@@ -107,10 +107,18 @@ class OpenAiResponseFormatRequestTest {
         assertThat(sent.path("type").asString()).isEqualTo("json_schema");
         assertThat(sent.path("json_schema").path("name").asString()).isEqualTo("city_answer");
         assertThat(sent.path("json_schema").path("description").asString()).isEqualTo("A city");
-        // strict absent stays non-strict (Spring AI's own ResponseFormat would send true here).
-        assertThat(sent.path("json_schema").path("strict").isBoolean()).isTrue();
-        assertThat(sent.path("json_schema").path("strict").asBoolean()).isFalse();
+        // strict absent stays absent (Spring AI's own ResponseFormat would send true here).
+        assertThat(sent.path("json_schema").has("strict")).isFalse();
         assertThat(sent.path("json_schema").get("schema")).isEqualTo(format.jsonSchema().schema());
+    }
+
+    @Test
+    void strictFalse_staysFalse() {
+        workerService.invoke(request(ResponseFormat.jsonSchema("s", JSON.readTree("{\"type\":\"object\"}"), false))).block(Duration.ofSeconds(10));
+
+        JsonNode strict = sentResponseFormat().path("json_schema").path("strict");
+        assertThat(strict.isBoolean()).isTrue();
+        assertThat(strict.asBoolean()).isFalse();
     }
 
     @Test

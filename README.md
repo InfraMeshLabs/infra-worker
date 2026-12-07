@@ -88,7 +88,7 @@ The SDK is published to Maven Central as `io.github.inframeshai:inframesh-node`.
 
 ```gradle
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.8'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.9'
 }
 ```
 
@@ -845,17 +845,22 @@ Custom Workers should not introduce incompatible tool-call formats.
 `strict`. Console sends it only to a Worker that declares the matching capability in `infra.node.capabilities`
 (`STRUCTURED_OUTPUT_JSON_OBJECT`, `STRUCTURED_OUTPUT_JSON_SCHEMA`, `STRUCTURED_OUTPUT_JSON_SCHEMA_STRICT`); nothing is declared
 by default. Declare only what your runtime adapter really does with the model you run - the SDK does not check the runtime.
+A declared format covers `invoke` and `stream`. With `infra-node` `0.1.9`:
+
+- `STRUCTURED_OUTPUT_WITH_TOOLS` - declare it only when the formats keep working in a request that offers tools; without it
+  the SDK refuses a format together with tools (none of these examples declares it).
+- `DIRECT_PROTOCOL_V2` - the Worker also serves `POST /api/v2/invoke` / `/api/v2/stream` (these examples map them to the same
+  handlers as v1). Over DIRECT, Console sends format requests only there; plain requests stay on v1.
 
 - OUTBOUND: the SDK refuses an undeclared or malformed format with `UNSUPPORTED_RESPONSE_FORMAT` before your handler runs.
   DIRECT: the SDK does not own `/api/v1/invoke` / `/api/v1/stream`, so these examples call `ResponseFormatGuard.check` there.
-- Console currently sends structured-output requests to **OUTBOUND Workers only**: over DIRECT, a Worker replaced at the same
-  endpoint by one built on `infra-node` `0.1.7` or older would ignore the field and answer in plain text (checked), and the
-  `0.1.8` protocol cannot refuse that before it runs. This is temporary until a DIRECT protocol for it is agreed.
+- Over DIRECT, a Worker on `infra-node` `0.1.7` or older ignores the field on `/api/v1/*` and answers in plain text (checked);
+  the v2 paths do not exist there, so a Worker swapped in at the same endpoint answers 404 before running anything.
 
-| Module | Runtime call | `JSON_OBJECT` | `JSON_SCHEMA` | `strict` | Declared in `application.yml` |
-|---|---|---|---|---|---|
-| `worker-webmvc-example`, `worker-tool-example` | Ollama `format` (`"json"` / the schema object), with `think: false` | yes | yes | refused | `JSON_OBJECT`, `JSON_SCHEMA` |
-| `worker-stream-example` | OpenAI-compatible `response_format`, sent unchanged (`name`, `description`, `schema`, `strict`) | forwarded | forwarded | forwarded | nothing (runtime not checked) |
+| Module | Runtime call | `JSON_OBJECT` | `JSON_SCHEMA` | `strict` | With tools | Declared in `application.yml` |
+|---|---|---|---|---|---|---|
+| `worker-webmvc-example`, `worker-tool-example` | Ollama `format` (`"json"` / the schema object), with `think: false` | yes | yes | refused | refused | `JSON_OBJECT`, `JSON_SCHEMA`, `DIRECT_PROTOCOL_V2` |
+| `worker-stream-example` | OpenAI-compatible `response_format`, sent unchanged (`name`, `description`, `schema`; `strict` only when set) | forwarded | forwarded | forwarded | tools are not mapped | `DIRECT_PROTOCOL_V2` only (runtime not checked) |
 
 Checked against Ollama 0.40.21 with `gemma4:e4b` and `qwen3:14b` (other versions / models are not checked):
 
@@ -866,8 +871,9 @@ Checked against Ollama 0.40.21 with `gemma4:e4b` and `qwen3:14b` (other versions
   (unless `toolChoice` is `NONE`) together with a format is refused with `UNSUPPORTED_RESPONSE_FORMAT`.
 - Ollama has no strict mode, so a `strict` schema is refused rather than served as best effort. Never declare `_STRICT` for it.
 - Ollama refuses a `$ref` outside the document and did not fetch it; a `$schema` URI was not fetched either.
-- Ollama's OpenAI-compatible `/v1` (what `worker-stream-example` would call) ignored a strict `json_schema` with thinking on -
-  one more reason that module declares nothing until its real runtime is checked.
+- Ollama's OpenAI-compatible `/v1` (what `worker-stream-example` would call) ignored `json_object` and a strict `json_schema`
+  with thinking at the model default, and kept them with `reasoning_effort: "none"` - one more reason that module declares
+  no format until its real runtime is checked.
 
 Spring AI 2.0.1 note (`worker-stream-example`): its own `OpenAiChatModel.ResponseFormat` names every schema `"json_schema"`, drops
 `description` and sends `strict: true` when strict is not set. The example therefore sends `JSON_SCHEMA` as the whole
@@ -948,7 +954,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.8'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.9'
 }
 ```
 
@@ -1231,7 +1237,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.8'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.9'
 }
 ```
 

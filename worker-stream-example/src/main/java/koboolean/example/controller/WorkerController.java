@@ -4,13 +4,13 @@ import com.inframesh.node.dto.ChatResponse;
 import com.inframesh.node.dto.ChatStreamResponse;
 import com.inframesh.node.dto.worker.WorkerRequest;
 import com.inframesh.node.connection.ResponseFormatGuard;
+import com.inframesh.node.controller.NodeEndpoints;
 import com.inframesh.node.monitor.ActiveRequestCounter;
 import com.inframesh.node.properties.NodeProperties;
 import koboolean.example.service.WorkerService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -23,14 +23,14 @@ import reactor.core.publisher.Mono;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/v1")
 public class WorkerController {
 
     private final WorkerService workerService;
     private final ActiveRequestCounter activeRequestCounter;
     private final NodeProperties nodeProperties;
 
-    @PostMapping("/invoke")
+    // v1 for every request, v2 (DIRECT_PROTOCOL_V2) for requests carrying a response format - same handler, checked before any work.
+    @PostMapping({NodeEndpoints.INVOKE, NodeEndpoints.INVOKE_V2})
     public Mono<ChatResponse> invoke(@RequestBody WorkerRequest request) {
         // DIRECT: the SDK does not own these endpoints, so refuse an undeclared / invalid responseFormat here, before the runtime is called
         // (OUTBOUND handlers are wrapped by the SDK).
@@ -42,7 +42,7 @@ public class WorkerController {
                 .doFinally(signal -> activeRequestCounter.decrement());
     }
 
-    @PostMapping("/stream")
+    @PostMapping({NodeEndpoints.STREAM, NodeEndpoints.STREAM_V2})
     public Flux<ChatStreamResponse> stream(@RequestBody WorkerRequest request) {
         return Flux.defer(() -> {
                     ResponseFormatGuard.check(request, nodeProperties.capabilities());
