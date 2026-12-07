@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(WorkerController.class)
 @Import(ActiveRequestCounter.class)
+@org.springframework.boot.context.properties.EnableConfigurationProperties(com.inframesh.node.properties.NodeProperties.class)
 class WorkerControllerTest {
 
     @Autowired
@@ -72,5 +73,15 @@ class WorkerControllerTest {
         ArgumentCaptor<WorkerRequest> captor = ArgumentCaptor.forClass(WorkerRequest.class);
         verify(workerService).invoke(captor.capture());
         assertThat(captor.getValue().sessionId()).isNull();
+    }
+
+    @Test
+    void invoke_withUndeclaredResponseFormat_isRefusedBeforeTheService() {
+        // application.yml declares JSON_OBJECT / JSON_SCHEMA but never _STRICT: an undeclared format must never reach the runtime.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> mockMvc.perform(post("/api/v1/invoke")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"responseFormat\":{\"type\":\"JSON_SCHEMA\",\"jsonSchema\":{\"name\":\"a\",\"schema\":{\"type\":\"object\"},\"strict\":true}}}")))
+                .hasRootCauseInstanceOf(com.inframesh.node.connection.NodeRequestException.class);
+        org.mockito.Mockito.verifyNoInteractions(workerService);
     }
 }

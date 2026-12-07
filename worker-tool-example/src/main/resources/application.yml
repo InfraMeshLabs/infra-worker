@@ -3,6 +3,12 @@ server:
 infra:
   node:
     api-key: d3c8b8f2-1087-44bf-b400-80801c0107e6
+    # Structured output this Worker's Ollama adapter really serves (OllamaResponseFormat), checked against Ollama 0.40.21
+    # with gemma4:e4b. Remove a line if your Ollama / model does not honour it. Never add STRUCTURED_OUTPUT_JSON_SCHEMA_STRICT:
+    # Ollama has no strict mode (strict requests are refused), and a request with tools plus a format is refused too.
+    capabilities:
+      - STRUCTURED_OUTPUT_JSON_OBJECT
+      - STRUCTURED_OUTPUT_JSON_SCHEMA
 
 spring:
   ai:

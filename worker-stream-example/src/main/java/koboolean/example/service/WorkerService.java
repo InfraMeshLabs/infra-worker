@@ -4,6 +4,7 @@ import com.inframesh.node.dto.ChatMessage;
 import com.inframesh.node.dto.ChatOptions;
 import com.inframesh.node.dto.ChatResponse;
 import com.inframesh.node.dto.ChatStreamResponse;
+import com.inframesh.node.dto.ResponseFormat;
 import com.inframesh.node.dto.worker.WorkerRequest;
 import com.inframesh.node.dto.Usage;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -59,7 +61,7 @@ public class WorkerService {
                 .map(this::toMessage)
                 .toList();
 
-        return new Prompt(messages, toChatOptions(request.options()));
+        return new Prompt(messages, toChatOptions(request));
     }
 
     private Message toMessage(ChatMessage message) {
@@ -72,7 +74,20 @@ public class WorkerService {
         };
     }
 
-    private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(ChatOptions options) {
+    private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(WorkerRequest request) {
+        ChatOptions options = request.options();
+        if (request.responseFormat() != null && request.responseFormat().type() != ResponseFormat.Type.TEXT) {
+            // response_format needs the OpenAI options type: start from the configured defaults (model, temperature, ...) as the
+            // plain path does, and override only what the request sets.
+            OpenAiChatOptions.Builder builder = ((OpenAiChatOptions) chatModel.getOptions()).mutate();
+            if (options != null) {
+                if (options.temperature() != null) builder.temperature(options.temperature());
+                if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
+                if (options.topP() != null) builder.topP(options.topP());
+            }
+            OpenAiResponseFormat.apply(request.responseFormat(), builder);
+            return builder.build();
+        }
         if (options == null) {
             return null;
         }

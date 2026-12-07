@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 @WebFluxTest(WorkerController.class)
 @Import(ActiveRequestCounter.class)
+@org.springframework.boot.context.properties.EnableConfigurationProperties(com.inframesh.node.properties.NodeProperties.class)
 class WorkerControllerTest {
 
     @Autowired

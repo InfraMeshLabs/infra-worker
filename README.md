@@ -839,6 +839,42 @@ Custom Workers should not introduce incompatible tool-call formats.
 
 ---
 
+# Structured Output (`responseFormat`)
+
+`WorkerRequest.responseFormat` (`infra-node` `0.1.8`) asks for JSON output: `JSON_OBJECT`, or `JSON_SCHEMA` with a schema and
+`strict`. Console sends it only to a Worker that declares the matching capability in `infra.node.capabilities`
+(`STRUCTURED_OUTPUT_JSON_OBJECT`, `STRUCTURED_OUTPUT_JSON_SCHEMA`, `STRUCTURED_OUTPUT_JSON_SCHEMA_STRICT`); nothing is declared
+by default. Declare only what your runtime adapter really does with the model you run - the SDK does not check the runtime.
+
+- OUTBOUND: the SDK refuses an undeclared or malformed format with `UNSUPPORTED_RESPONSE_FORMAT` before your handler runs.
+  DIRECT: the SDK does not own `/api/v1/invoke` / `/api/v1/stream`, so these examples call `ResponseFormatGuard.check` there.
+- Console currently sends structured-output requests to **OUTBOUND Workers only**: over DIRECT, a Worker replaced at the same
+  endpoint by one built on `infra-node` `0.1.7` or older would ignore the field and answer in plain text (checked), and the
+  `0.1.8` protocol cannot refuse that before it runs. This is temporary until a DIRECT protocol for it is agreed.
+
+| Module | Runtime call | `JSON_OBJECT` | `JSON_SCHEMA` | `strict` | Declared in `application.yml` |
+|---|---|---|---|---|---|
+| `worker-webmvc-example`, `worker-tool-example` | Ollama `format` (`"json"` / the schema object), with `think: false` | yes | yes | refused | `JSON_OBJECT`, `JSON_SCHEMA` |
+| `worker-stream-example` | OpenAI-compatible `response_format`, sent unchanged (`name`, `description`, `schema`, `strict`) | forwarded | forwarded | forwarded | nothing (runtime not checked) |
+
+Checked against Ollama 0.40.21 with `gemma4:e4b` and `qwen3:14b` (other versions / models are not checked):
+
+- The format is honoured only with thinking off. With thinking at the model default or on, Ollama ignored it and answered in
+  plain text (`gemma4:e4b`) or with no / broken JSON (`qwen3:14b`). The Ollama adapters therefore send `think: false` with a
+  format, and only then - plain requests keep the model's default. InfraMesh has no thinking option of its own to conflict with.
+- With a format set, the model stopped calling tools and answered the tool call as JSON content. A request that offers tools
+  (unless `toolChoice` is `NONE`) together with a format is refused with `UNSUPPORTED_RESPONSE_FORMAT`.
+- Ollama has no strict mode, so a `strict` schema is refused rather than served as best effort. Never declare `_STRICT` for it.
+- Ollama refuses a `$ref` outside the document and did not fetch it; a `$schema` URI was not fetched either.
+- Ollama's OpenAI-compatible `/v1` (what `worker-stream-example` would call) ignored a strict `json_schema` with thinking on -
+  one more reason that module declares nothing until its real runtime is checked.
+
+Spring AI 2.0.1 note (`worker-stream-example`): its own `OpenAiChatModel.ResponseFormat` names every schema `"json_schema"`, drops
+`description` and sends `strict: true` when strict is not set. The example therefore sends `JSON_SCHEMA` as the whole
+`response_format` through `extraBody`; `JSON_OBJECT` uses Spring AI's option. Smoke tests against a real runtime run with
+`STRUCTURED_OUTPUT_SMOKE=true` (`OllamaStructuredOutputSmokeTest`; `OpenAiCompatibleStructuredOutputSmokeTest` also needs
+`OPENAI_COMPAT_SMOKE_BASE_URL` / `OPENAI_COMPAT_SMOKE_MODEL`).
+
 # Request Information Preservation
 
 Workers should preserve information supported by the current `WorkerRequest` contract when translating requests to an AI runtime.

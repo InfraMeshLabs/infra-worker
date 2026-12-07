@@ -114,8 +114,9 @@ public class WorkerService {
     private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(WorkerRequest request) {
         List<ToolCallback> toolCallbacks = toToolCallbacks(request);
         ChatOptions options = request.options();
+        Object format = OllamaResponseFormat.of(request);
 
-        if (toolCallbacks.isEmpty() && options == null) {
+        if (toolCallbacks.isEmpty() && options == null && format == null) {
             // Leaving Prompt#options null lets OllamaChatModel fall back to its configured
             // default OllamaChatOptions (including the configured model id).
             return null;
@@ -125,6 +126,19 @@ public class WorkerService {
         // (it does not accept the framework-agnostic ChatOptions), so any override has to be
         // built on top of it, carrying over the configured default model id.
         OllamaChatOptions defaults = (OllamaChatOptions) chatModel.getOptions();
+        if (format != null) {
+            // A format request never carries tools (OllamaResponseFormat refuses them): start from the configured defaults
+            // (model, temperature, ...) as the plain path does, and override only what the request sets.
+            OllamaChatOptions.Builder builder = defaults.mutate();
+            OllamaResponseFormat.apply(request, builder);
+            if (options != null) {
+                if (options.temperature() != null) builder.temperature(options.temperature());
+                if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
+                if (options.topP() != null) builder.topP(options.topP());
+            }
+            return builder.build();
+        }
+
         OllamaChatOptions.Builder builder = OllamaChatOptions.builder()
                 .model(defaults.getModel())
                 .toolCallbacks(toolCallbacks);

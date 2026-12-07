@@ -14,6 +14,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -41,7 +42,7 @@ public class WorkerService {
                 .map(this::toMessage)
                 .toList();
 
-        return new Prompt(messages, toChatOptions(request.options()));
+        return new Prompt(messages, toChatOptions(request));
     }
 
     private Message toMessage(ChatMessage message) {
@@ -54,7 +55,21 @@ public class WorkerService {
         };
     }
 
-    private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(ChatOptions options) {
+    private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(WorkerRequest request) {
+        ChatOptions options = request.options();
+        Object format = OllamaResponseFormat.of(request);
+        if (format != null) {
+            // Ollama's format needs its own options type: start from the configured defaults (model, temperature, ...) as the plain
+            // path does, and override only what the request sets.
+            OllamaChatOptions.Builder builder = ((OllamaChatOptions) chatModel.getOptions()).mutate();
+            OllamaResponseFormat.apply(request, builder);
+            if (options != null) {
+                if (options.temperature() != null) builder.temperature(options.temperature());
+                if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
+                if (options.topP() != null) builder.topP(options.topP());
+            }
+            return builder.build();
+        }
         if (options == null) {
             return null;
         }
