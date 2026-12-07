@@ -18,7 +18,6 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 
 import java.util.List;
 
@@ -28,12 +27,13 @@ import java.util.List;
 public class WorkerService {
 
     private final ChatModel chatModel;
+    private final CancellableOpenAiCalls openAiCalls;
 
     public Mono<ChatResponse> invoke(WorkerRequest request) {
         log.debug("Handling invoke request, sessionId={}", request.sessionId());
 
-        return Mono.fromCallable(() -> chatModel.call(toPrompt(request)))
-                .subscribeOn(Schedulers.boundedElastic())
+        // Cancelling this Mono (OUTBOUND CANCEL, DIRECT client disconnect) also aborts the HTTP call.
+        return openAiCalls.call(() -> chatModel.call(toPrompt(request)))
                 .map(response -> {
                     Generation generation = response.getResult();
                     String content = generation != null ? generation.getOutput().getText() : null;
