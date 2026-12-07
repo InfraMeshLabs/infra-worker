@@ -127,6 +127,17 @@ class OutboundStreamingIntegrationTest {
     }
 
     @Test
+    void toolCallingRefusal_isReportedAsStreamErrorWithItsCode() throws Exception {
+        when(workerService.stream(any(WorkerRequest.class))).thenReturn(Flux.error(
+                new com.inframesh.node.connection.NodeRequestException(WorkerService.UNSUPPORTED_TOOL_CALLING, "This worker does not support tool calling")));
+
+        CONSOLE.sendTextFrame(streamRequestFrame("req-tools", "hi"));
+
+        JsonNode error = awaitEnvelope(NodeMessageType.STREAM_ERROR, "req-tools");
+        assertThat(error.path("payload").path("code").asString()).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+    }
+
+    @Test
     void malformedStreamRequestPayload_isReportedAsStreamError() throws Exception {
         String requestId = "req-malformed";
         String badFrame = JsonMapper.shared().writeValueAsString(new NodeEnvelope<>(

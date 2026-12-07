@@ -6,6 +6,7 @@ import com.inframesh.node.dto.ChatResponse;
 import com.inframesh.node.dto.ChatStreamResponse;
 import com.inframesh.node.dto.ToolCall;
 import com.inframesh.node.dto.ToolCallDelta;
+import com.inframesh.node.connection.NodeRequestException;
 import com.inframesh.node.dto.ToolChoice;
 import com.inframesh.node.dto.ToolDefinition;
 import com.inframesh.node.dto.Usage;
@@ -56,7 +57,7 @@ public class WorkerService {
     public Flux<ChatStreamResponse> stream(WorkerRequest request) {
         log.debug("Handling stream request, sessionId={}", request.sessionId());
 
-        return chatModel.stream(toPrompt(request))
+        return Flux.defer(() -> chatModel.stream(toPrompt(request)))
                 .mapNotNull(this::toChatStreamResponse);
     }
 
@@ -64,7 +65,21 @@ public class WorkerService {
     // Request mapping: InfraMesh WorkerRequest -> Spring AI Prompt
     // ------------------------------------------------------------------
 
+    // Ollama has no tool_choice (neither Spring AI's OllamaChatOptions nor Ollama's chat request carries one), so "required" and a named
+    // function cannot be honoured: refuse them before the runtime is called instead of running them as auto. auto runs as before; none
+    // withholds the tool definitions (toToolCallbacks) and keeps earlier tool calls / results.
+    public static final String UNSUPPORTED_TOOL_CHOICE = "UNSUPPORTED_TOOL_CHOICE";
+
+    private static void refuseForcedToolChoice(WorkerRequest request) {
+        ToolChoice toolChoice = request.toolChoice();
+        if (request.offersTools() && toolChoice != null
+                && (toolChoice.mode() == ToolChoiceMode.REQUIRED || toolChoice.mode() == ToolChoiceMode.TOOL)) {
+            throw new NodeRequestException(UNSUPPORTED_TOOL_CHOICE, "This worker does not support tool_choice " + toolChoice.mode());
+        }
+    }
+
     private Prompt toPrompt(WorkerRequest request) {
+        refuseForcedToolChoice(request);
         List<Message> messages = request.messages().stream()
                 .map(this::toMessage)
                 .toList();

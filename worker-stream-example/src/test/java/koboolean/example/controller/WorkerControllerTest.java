@@ -101,4 +101,21 @@ class WorkerControllerTest {
         verify(workerService).stream(captor.capture());
         assertThat(captor.getValue().sessionId()).isEqualTo("session-123");
     }
+
+    @Test
+    void toolCallingRefusal_endsAsAnError_notAPlainAnswer_andIsNotRetried() {
+        com.inframesh.node.connection.NodeRequestException refusal = new com.inframesh.node.connection.NodeRequestException(
+                koboolean.example.service.WorkerService.UNSUPPORTED_TOOL_CALLING, "refused before the runtime");
+        when(workerService.invoke(any(WorkerRequest.class))).thenReturn(Mono.error(refusal));
+        when(workerService.stream(any(WorkerRequest.class))).thenReturn(reactor.core.publisher.Flux.error(refusal));
+        String body = "{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"f\",\"parameters\":{\"type\":\"object\"}}],\"toolChoice\":{\"mode\":\"AUTO\"}}";
+
+        // DIRECT keeps the existing error path: an error status, never a 200 with a plain answer; the service is called once (no retry).
+        webTestClient.post().uri("/api/v1/invoke").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                .exchange().expectStatus().is5xxServerError();
+        webTestClient.post().uri("/api/v1/stream").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                .exchange().expectStatus().is5xxServerError();
+        org.mockito.Mockito.verify(workerService, org.mockito.Mockito.times(1)).invoke(any(WorkerRequest.class));
+        org.mockito.Mockito.verify(workerService, org.mockito.Mockito.times(1)).stream(any(WorkerRequest.class));
+    }
 }

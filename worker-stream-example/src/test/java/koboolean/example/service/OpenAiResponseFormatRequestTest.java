@@ -1,6 +1,11 @@
 package koboolean.example.service;
 
+import com.inframesh.node.connection.NodeRequestException;
 import com.inframesh.node.dto.ChatMessage;
+import com.inframesh.node.dto.ToolCall;
+import com.inframesh.node.dto.ToolChoice;
+import com.inframesh.node.dto.ToolDefinition;
+import com.inframesh.node.enums.ChatRole;
 import com.inframesh.node.dto.ChatOptions;
 import com.inframesh.node.dto.ResponseFormat;
 import com.inframesh.node.dto.worker.WorkerRequest;
@@ -24,6 +29,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
  * The real Spring AI {@code OpenAiChatModel} against a local HTTP endpoint: what goes out as {@code response_format} for each
@@ -156,5 +162,26 @@ class OpenAiResponseFormatRequestTest {
         REQUESTS.clear();
         workerService.invoke(request(new ResponseFormat(ResponseFormat.Type.TEXT, null))).block(Duration.ofSeconds(10));
         assertThat(sentResponseFormat()).isNull();
+    }
+
+    @Test
+    void toolRequests_areRefusedBeforeTheRuntime_inInvokeAndStream() {
+        ToolDefinition weather = new ToolDefinition("get_weather", null, JSON.readTree("{\"type\":\"object\"}"));
+        List<ChatMessage> history = List.of(ChatMessage.user("weather?"),
+                new ChatMessage(ChatRole.ASSISTANT, null, List.of(new ToolCall("call_1", "get_weather", JSON.readTree("{}"))), null),
+                ChatMessage.toolResult("call_1", "{}"));
+        WorkerRequest offered = new WorkerRequest(null, List.of(ChatMessage.user("weather?")), null, List.of(weather), ToolChoice.AUTO, null);
+        WorkerRequest historyOnly = new WorkerRequest(null, history, null, List.of(), null, null);
+
+        assertThat(catchThrowableOfType(NodeRequestException.class, () -> workerService.invoke(offered).block(Duration.ofSeconds(10))).getCode())
+                .isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+        assertThat(catchThrowableOfType(NodeRequestException.class, () -> workerService.stream(historyOnly).collectList().block(Duration.ofSeconds(10))).getCode())
+                .isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+        assertThat(REQUESTS).as("the runtime is never called").isEmpty();
+
+        // tool_choice none without tool history is a plain request: served, no tools sent
+        workerService.invoke(new WorkerRequest(null, List.of(ChatMessage.user("hi")), null, List.of(weather), ToolChoice.NONE, null)).block(Duration.ofSeconds(10));
+        assertThat(sentResponseFormat()).isNull();
+        assertThat(REQUESTS.get(0).has("tools")).isFalse();
     }
 }

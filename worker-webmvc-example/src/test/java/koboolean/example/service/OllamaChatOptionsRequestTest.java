@@ -1,6 +1,11 @@
 package koboolean.example.service;
 
+import com.inframesh.node.connection.NodeRequestException;
 import com.inframesh.node.dto.ChatMessage;
+import com.inframesh.node.dto.ToolCall;
+import com.inframesh.node.dto.ToolChoice;
+import com.inframesh.node.dto.ToolDefinition;
+import com.inframesh.node.enums.ChatRole;
 import com.inframesh.node.dto.ChatOptions;
 import com.inframesh.node.dto.ResponseFormat;
 import com.inframesh.node.dto.worker.WorkerRequest;
@@ -23,6 +28,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
  * The real Spring AI {@code OllamaChatModel} against a local /api/chat endpoint: the configured model and temperature
@@ -127,5 +133,41 @@ class OllamaChatOptionsRequestTest {
         assertThat(REQUESTS.get(0).path("format").asString()).isEqualTo("json");
         assertThat(options.path("num_predict").asInt()).isEqualTo(8);
         assertThat(options.path("temperature").asDouble()).isEqualTo(0.7);
+    }
+
+    // ---------------------------------------------------------------- tool calling: not supported here, refused before the runtime (D36)
+
+    private static final ToolDefinition WEATHER = new ToolDefinition("get_weather", null, JSON.readTree("{\"type\":\"object\"}"));
+    private static final List<ChatMessage> TOOL_HISTORY = List.of(ChatMessage.user("weather?"),
+            new ChatMessage(ChatRole.ASSISTANT, null, List.of(new ToolCall("call_1", "get_weather", JSON.readTree("{}"))), null),
+            ChatMessage.toolResult("call_1", "{\"temp\":31}"));
+
+    private String refusedCode(List<ChatMessage> messages, List<ToolDefinition> tools, ToolChoice toolChoice) {
+        WorkerRequest request = new WorkerRequest(null, messages, null, tools, toolChoice, null);
+        String code = catchThrowableOfType(NodeRequestException.class, () -> workerService.invoke(request)).getCode();
+        assertThat(REQUESTS).as("the runtime is never called").isEmpty();
+        return code;
+    }
+
+    @Test
+    void toolRequests_areRefusedBeforeTheRuntime() {
+        assertThat(refusedCode(List.of(ChatMessage.user("weather?")), List.of(WEATHER), null)).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+        assertThat(refusedCode(List.of(ChatMessage.user("weather?")), List.of(WEATHER), ToolChoice.REQUIRED)).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+        // tool history alone, and none with tool history, cannot be answered without tool support either
+        assertThat(refusedCode(TOOL_HISTORY, List.of(), null)).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+        assertThat(refusedCode(TOOL_HISTORY, List.of(WEATHER), ToolChoice.NONE)).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+    }
+
+    @Test
+    void noneWithoutToolHistory_andEmptyTools_arePlainRequests() {
+        send(null, null);
+        REQUESTS.clear();
+        WorkerRequest none = new WorkerRequest(null, List.of(ChatMessage.user("hello")), null, List.of(WEATHER), ToolChoice.NONE, null);
+        assertThat(workerService.invoke(none).message()).isEqualTo("hi");
+        // no tool definition goes out (Spring AI may still write an empty "tools" list)
+        assertThat(REQUESTS.get(0).path("tools").isEmpty()).as("tools sent: %s", REQUESTS.get(0).get("tools")).isTrue();
+        REQUESTS.clear();
+        assertThat(workerService.invoke(new WorkerRequest(null, List.of(ChatMessage.user("hello")), null, List.of(), ToolChoice.AUTO, null)).message())
+                .isEqualTo("hi");
     }
 }

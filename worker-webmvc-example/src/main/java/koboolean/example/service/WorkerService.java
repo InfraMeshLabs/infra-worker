@@ -1,6 +1,8 @@
 package koboolean.example.service;
 
+import com.inframesh.node.connection.NodeRequestException;
 import com.inframesh.node.dto.ChatMessage;
+import com.inframesh.node.enums.ChatRole;
 import com.inframesh.node.dto.ChatOptions;
 import com.inframesh.node.dto.ChatResponse;
 import com.inframesh.node.dto.worker.WorkerRequest;
@@ -37,12 +39,28 @@ public class WorkerService {
         return new ChatResponse(content, toUsage(response));
     }
 
+    // This example does not run tools. Refuse, before the runtime is called, a request that offers tools (tools with tool_choice other than
+    // none - WorkerRequest.offersTools()) or carries tool history (assistant tool calls / tool results): answering it as plain text would
+    // silently drop them. tool_choice none without tool history is a plain request. See worker-tool-example for tool calling.
+    public static final String UNSUPPORTED_TOOL_CALLING = "UNSUPPORTED_TOOL_CALLING";
+
+    private static void refuseToolCalling(WorkerRequest request) {
+        boolean toolHistory = request.messages().stream()
+                .anyMatch(message -> message.role() == ChatRole.TOOL || !message.toolCalls().isEmpty());
+        if (request.offersTools() || toolHistory) {
+            throw new NodeRequestException(UNSUPPORTED_TOOL_CALLING, "This worker does not support tool calling");
+        }
+    }
+
     private Prompt toPrompt(WorkerRequest request) {
+        // The response format is checked first (format + tools keeps its UNSUPPORTED_RESPONSE_FORMAT refusal), then tool requests / history.
+        org.springframework.ai.chat.prompt.ChatOptions options = toChatOptions(request);
+        refuseToolCalling(request);
         List<Message> messages = request.messages().stream()
                 .map(this::toMessage)
                 .toList();
 
-        return new Prompt(messages, toChatOptions(request));
+        return new Prompt(messages, options);
     }
 
     private Message toMessage(ChatMessage message) {
@@ -50,7 +68,7 @@ public class WorkerService {
             case SYSTEM -> new SystemMessage(message.content());
             case USER -> new UserMessage(message.content());
             case ASSISTANT -> new AssistantMessage(message.content());
-            // This module does not support Tool Calling; see worker-tool-example for that.
+            // Unreachable: tool results are refused before (refuseToolCalling).
             case TOOL -> new AssistantMessage(message.content());
         };
     }

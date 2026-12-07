@@ -808,6 +808,17 @@ After tool execution, the resulting tool message can be included in a subsequent
 
 This keeps the Worker focused on protocol translation and AI inference rather than application-specific tool execution.
 
+What each reference Worker does with a tool request - an unsupported one is refused before the runtime is called (`NodeRequestException`
+with the code below; DIRECT answers an error status, OUTBOUND sends `ERROR` / `STREAM_ERROR` with the code), never answered as plain text:
+
+| Worker | Tools (`AUTO` / none set) | `NONE` | `REQUIRED` / named tool (`TOOL`) | Tool history (earlier calls / results) |
+|---|---|---|---|---|
+| `worker-tool-example` (Ollama) | runs | tool definitions withheld, history kept | refused: `UNSUPPORTED_TOOL_CHOICE` (Ollama has no tool_choice) | kept |
+| `worker-webmvc-example`, `worker-stream-example` | refused: `UNSUPPORTED_TOOL_CALLING` | plain request when there is no tool history | refused | refused |
+
+The SDK has no capability for tool calling or `toolChoice`, so Console cannot tell what a CUSTOM Worker supports: a Worker refuses what it
+cannot honour itself.
+
 ---
 
 # Tool Calling and Streaming

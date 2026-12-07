@@ -1,5 +1,6 @@
 package koboolean.example.service;
 
+import com.inframesh.node.connection.NodeRequestException;
 import com.inframesh.node.dto.ChatMessage;
 import com.inframesh.node.dto.ChatOptions;
 import com.inframesh.node.dto.ChatResponse;
@@ -25,8 +26,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -120,5 +123,43 @@ class WorkerServiceTest {
         assertThat(sent.getModel()).isEqualTo("test-model");
         assertThat(sent.getTemperature()).isEqualTo(0.7);
         assertThat(sent.getMaxTokens()).isEqualTo(32);
+    }
+
+    private WorkerRequest toolsWithChoice(ToolChoice toolChoice, List<ChatMessage> messages) {
+        return new WorkerRequest(null, messages, null, requestWithTools(null).tools(), toolChoice, null);
+    }
+
+    @Test
+    void requiredAndNamedToolChoice_areRefusedBeforeTheRuntime_notRunAsAuto() {
+        workerService = new WorkerService(chatModel);
+        List<ChatMessage> ask = List.of(ChatMessage.user("weather?"));
+
+        for (ToolChoice forced : List.of(ToolChoice.REQUIRED, ToolChoice.tool("get_weather"))) {
+            assertThat(catchThrowableOfType(NodeRequestException.class, () -> workerService.invoke(toolsWithChoice(forced, ask)).block()).getCode())
+                    .isEqualTo(WorkerService.UNSUPPORTED_TOOL_CHOICE);
+            assertThat(catchThrowableOfType(NodeRequestException.class, () -> workerService.stream(toolsWithChoice(forced, ask)).blockLast()).getCode())
+                    .isEqualTo(WorkerService.UNSUPPORTED_TOOL_CHOICE);
+        }
+        verifyNoInteractions(chatModel);
+    }
+
+    @Test
+    void noneWithholdsToolDefinitions_andKeepsToolHistory() {
+        org.springframework.ai.chat.model.ChatResponse aiResponse = toolCallResponse();
+        when(chatModel.call(any(Prompt.class))).thenReturn(aiResponse);
+        workerService = new WorkerService(chatModel);
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        List<ChatMessage> history = List.of(ChatMessage.user("weather?"),
+                ChatMessage.assistant(null, List.of(new com.inframesh.node.dto.ToolCall("call_1", "get_weather", JsonMapper.shared().readTree("{}")))),
+                ChatMessage.toolResult("call_1", "{\"temp\":31}"));
+
+        workerService.invoke(toolsWithChoice(ToolChoice.NONE, history)).block();
+
+        verify(chatModel).call(prompt.capture());
+        // no tool definition goes out: without tools and options the prompt keeps no options at all (the model's defaults, no tools)
+        OllamaChatOptions sent = (OllamaChatOptions) prompt.getValue().getOptions();
+        assertThat(sent == null || sent.getToolCallbacks().isEmpty()).isTrue();
+        assertThat(prompt.getValue().getInstructions()).hasSize(3);
+        assertThat(prompt.getValue().getInstructions().get(2)).isInstanceOf(org.springframework.ai.chat.messages.ToolResponseMessage.class);
     }
 }
