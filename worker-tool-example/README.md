@@ -21,7 +21,7 @@ translates between the InfraMesh protocol and the AI runtime's own tool-calling 
 | Purpose | Tool Calling example Worker (plus plain chat) |
 | Web stack | Spring WebFlux (Netty) |
 | AI runtime | Spring AI `ChatModel` — Ollama by default |
-| SDK dependency | `io.github.inframeshai:inframesh-node:0.1.7` (Maven artifact, no `infra-node` source dependency) |
+| SDK dependency | `io.github.inframeshai:inframesh-node:0.1.11` (Maven artifact, no `infra-node` source dependency) |
 | Default port | `8083` |
 
 It sits alongside the other two example Workers, each demonstrating a different concern:
@@ -54,7 +54,7 @@ dependency on `infra-node` sources:
 
 ```gradle
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.7'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.11'
 }
 ```
 
@@ -266,5 +266,7 @@ built against true incremental deltas continues to work unmodified against other
 - **`toolChoice`**: Ollama has no API-level way to *force* a tool call the way OpenAI's
   `tool_choice: required` / `{"type": "function", ...}` does. `toolChoice.mode == NONE` is
   honored precisely (the tool definitions are withheld from the request so the model cannot
-  call them); `AUTO`, `REQUIRED`, and `TOOL` are all treated as "make the tools available" —
-  the actual decision to call one is still up to the model.
+  call them); `AUTO` makes the tools available and the model decides. `REQUIRED` and `TOOL` are
+  refused before the runtime (`UNSUPPORTED_TOOL_CHOICE`): this Worker declares `TOOL_CALLING` and
+  `DIRECT_PROTOCOL_V3` (`infra-node` `0.1.10`) but not `TOOL_CHOICE_REQUIRED` / `TOOL_CHOICE_NAMED`,
+  so Console does not send them and the SDK guard refuses them if they arrive.

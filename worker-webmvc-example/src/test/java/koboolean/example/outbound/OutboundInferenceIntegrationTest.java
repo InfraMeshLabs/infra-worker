@@ -128,6 +128,17 @@ class OutboundInferenceIntegrationTest {
     }
 
     @Test
+    void toolCallingRefusal_isReportedWithItsCode() throws Exception {
+        when(workerService.invoke(any(WorkerRequest.class)))
+                .thenThrow(new com.inframesh.node.connection.NodeRequestException(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING, "This worker does not support tool calling"));
+
+        CONSOLE.sendTextFrame(requestFrame("req-tools", null, "hi"));
+
+        JsonNode error = awaitEnvelope(NodeMessageType.ERROR, "req-tools");
+        assertThat(error.path("payload").path("code").asString()).isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING);
+    }
+
+    @Test
     void concurrentRequests_areEachCorrelatedToTheirOwnResponse() throws Exception {
         when(workerService.invoke(any(WorkerRequest.class)))
                 .thenAnswer(invocation -> {

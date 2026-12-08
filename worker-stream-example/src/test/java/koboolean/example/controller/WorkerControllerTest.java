@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 @WebFluxTest(WorkerController.class)
 @Import(ActiveRequestCounter.class)
+@org.springframework.boot.context.properties.EnableConfigurationProperties(com.inframesh.node.properties.NodeProperties.class)
 class WorkerControllerTest {
 
     @Autowired
@@ -99,5 +100,20 @@ class WorkerControllerTest {
         ArgumentCaptor<WorkerRequest> captor = ArgumentCaptor.forClass(WorkerRequest.class);
         verify(workerService).stream(captor.capture());
         assertThat(captor.getValue().sessionId()).isEqualTo("session-123");
+    }
+
+    @Test
+    void toolCallingRefusal_endsAsAnError_notAPlainAnswer_andIsNotRetried() {
+        String body = "{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"f\",\"parameters\":{\"type\":\"object\"}}],\"toolChoice\":{\"mode\":\"AUTO\"}}";
+
+        // The controller's ToolCallingGuard refuses (UNSUPPORTED_TOOL_CALLING) before the service / runtime on every path (v1, v2, v3): the existing DIRECT
+        // error path - an error status, never a 200 with a plain answer, no retry.
+        for (String version : java.util.List.of("v1", "v2", "v3")) {
+            webTestClient.post().uri("/api/" + version + "/invoke").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                    .exchange().expectStatus().is5xxServerError();
+            webTestClient.post().uri("/api/" + version + "/stream").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                    .exchange().expectStatus().is5xxServerError();
+        }
+        org.mockito.Mockito.verifyNoInteractions(workerService);
     }
 }

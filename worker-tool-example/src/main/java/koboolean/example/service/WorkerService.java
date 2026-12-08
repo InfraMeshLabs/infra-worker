@@ -6,6 +6,8 @@ import com.inframesh.node.dto.ChatResponse;
 import com.inframesh.node.dto.ChatStreamResponse;
 import com.inframesh.node.dto.ToolCall;
 import com.inframesh.node.dto.ToolCallDelta;
+import com.inframesh.node.connection.NodeRequestException;
+import com.inframesh.node.dto.connection.NodeError;
 import com.inframesh.node.dto.ToolChoice;
 import com.inframesh.node.dto.ToolDefinition;
 import com.inframesh.node.dto.Usage;
@@ -56,7 +58,7 @@ public class WorkerService {
     public Flux<ChatStreamResponse> stream(WorkerRequest request) {
         log.debug("Handling stream request, sessionId={}", request.sessionId());
 
-        return chatModel.stream(toPrompt(request))
+        return Flux.defer(() -> chatModel.stream(toPrompt(request)))
                 .mapNotNull(this::toChatStreamResponse);
     }
 
@@ -64,7 +66,25 @@ public class WorkerService {
     // Request mapping: InfraMesh WorkerRequest -> Spring AI Prompt
     // ------------------------------------------------------------------
 
+    // Ollama has no tool_choice (neither Spring AI's OllamaChatOptions nor Ollama's chat request carries one), so "required" and a named
+    // function cannot be honoured: refuse them before the runtime is called instead of running them as auto. auto runs as before; none
+    // withholds the tool definitions (toToolCallbacks) and keeps earlier tool calls / results. This Worker declares TOOL_CALLING but not
+    // TOOL_CHOICE_REQUIRED / TOOL_CHOICE_NAMED, so the SDK's ToolCallingGuard already refuses them with the same code.
+    private static void refuseForcedToolChoice(WorkerRequest request) {
+        ToolChoice toolChoice = request.toolChoice();
+        if (request.offersTools() && toolChoice != null
+                && (toolChoice.mode() == ToolChoiceMode.REQUIRED || toolChoice.mode() == ToolChoiceMode.TOOL)) {
+            throw new NodeRequestException(NodeError.UNSUPPORTED_TOOL_CHOICE, "This worker does not support tool_choice " + toolChoice.mode());
+        }
+    }
+
     private Prompt toPrompt(WorkerRequest request) {
+        // A request without messages (or with a message without a role) cannot be answered - refuse it as malformed instead of failing
+        // inside the runtime call. DIRECT answers it with 400 (WorkerController), OUTBOUND with MALFORMED_PAYLOAD.
+        if (request.messages() == null || request.messages().isEmpty() || request.messages().stream().anyMatch(message -> message == null || message.role() == null)) {
+            throw new NodeRequestException(NodeError.MALFORMED_PAYLOAD, "messages must contain at least one message with a role");
+        }
+        refuseForcedToolChoice(request);
         List<Message> messages = request.messages().stream()
                 .map(this::toMessage)
                 .toList();
@@ -114,8 +134,9 @@ public class WorkerService {
     private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(WorkerRequest request) {
         List<ToolCallback> toolCallbacks = toToolCallbacks(request);
         ChatOptions options = request.options();
+        Object format = OllamaResponseFormat.of(request);
 
-        if (toolCallbacks.isEmpty() && options == null) {
+        if (toolCallbacks.isEmpty() && options == null && format == null) {
             // Leaving Prompt#options null lets OllamaChatModel fall back to its configured
             // default OllamaChatOptions (including the configured model id).
             return null;
@@ -125,14 +146,27 @@ public class WorkerService {
         // (it does not accept the framework-agnostic ChatOptions), so any override has to be
         // built on top of it, carrying over the configured default model id.
         OllamaChatOptions defaults = (OllamaChatOptions) chatModel.getOptions();
-        OllamaChatOptions.Builder builder = OllamaChatOptions.builder()
-                .model(defaults.getModel())
+        if (format != null) {
+            // A format request never carries tools (OllamaResponseFormat refuses them): start from the configured defaults
+            // (model, temperature, ...) as the plain path does, and override only what the request sets.
+            OllamaChatOptions.Builder builder = defaults.mutate();
+            OllamaResponseFormat.apply(request, builder);
+            if (options != null) {
+                if (options.temperature() != null) builder.temperature(options.temperature());
+                if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
+                if (options.topP() != null) builder.topP(options.topP());
+            }
+            return builder.build();
+        }
+
+        // Keep the configured temperature and the rest too, overriding only what the request sets.
+        OllamaChatOptions.Builder builder = defaults.mutate()
                 .toolCallbacks(toolCallbacks);
 
         if (options != null) {
-            builder.temperature(options.temperature())
-                    .maxTokens(options.maxTokens())
-                    .topP(options.topP());
+            if (options.temperature() != null) builder.temperature(options.temperature());
+            if (options.maxTokens() != null) builder.maxTokens(options.maxTokens());
+            if (options.topP() != null) builder.topP(options.topP());
         }
 
         return builder.build();

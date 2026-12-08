@@ -1,5 +1,13 @@
 server:
   port: ${SERVER_PORT:8081}
+# Structured output: OpenAiResponseFormat forwards response_format unchanged, but whether the runtime behind base-url honours it
+# (and strict) was not checked for the configured vLLM model - no format is declared. After checking your runtime, add e.g.
+# STRUCTURED_OUTPUT_JSON_OBJECT, STRUCTURED_OUTPUT_JSON_SCHEMA (_STRICT only if the runtime enforces strict schemas).
+# DIRECT_PROTOCOL_V2: this Worker serves /api/v2/* (WorkerController).
+infra:
+  node:
+    capabilities:
+      - DIRECT_PROTOCOL_V2
 spring:
   ai:
     openai:

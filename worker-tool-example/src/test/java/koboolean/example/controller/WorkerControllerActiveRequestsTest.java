@@ -27,7 +27,7 @@ class WorkerControllerActiveRequestsTest {
 
     private final WorkerService workerService = mock(WorkerService.class);
     private final ActiveRequestCounter counter = new ActiveRequestCounter();
-    private final WorkerController controller = new WorkerController(workerService, counter);
+    private final WorkerController controller = new WorkerController(workerService, counter, new com.inframesh.node.properties.NodeProperties(null, null));
     private final WorkerRequest request = new WorkerRequest(List.of(ChatMessage.user("hi")), null);
 
     @Test
