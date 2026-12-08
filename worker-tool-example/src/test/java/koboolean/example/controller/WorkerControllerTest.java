@@ -134,18 +134,26 @@ class WorkerControllerTest {
 
     @Test
     void forcedToolChoiceRefusal_endsAsAnError_notAPlainAnswer_andIsNotRetried() {
-        com.inframesh.node.connection.NodeRequestException refusal = new com.inframesh.node.connection.NodeRequestException(
-                koboolean.example.service.WorkerService.UNSUPPORTED_TOOL_CHOICE, "refused before the runtime");
-        when(workerService.invoke(any(WorkerRequest.class))).thenReturn(Mono.error(refusal));
-        when(workerService.stream(any(WorkerRequest.class))).thenReturn(reactor.core.publisher.Flux.error(refusal));
         String body = "{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"f\",\"parameters\":{\"type\":\"object\"}}],\"toolChoice\":{\"mode\":\"REQUIRED\"}}";
 
-        // DIRECT keeps the existing error path: an error status, never a 200 with a plain answer; the service is called once (no retry).
-        webTestClient.post().uri("/api/v1/invoke").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
-                .exchange().expectStatus().is5xxServerError();
-        webTestClient.post().uri("/api/v1/stream").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
-                .exchange().expectStatus().is5xxServerError();
+        // The controller's ToolCallingGuard refuses (UNSUPPORTED_TOOL_CHOICE) before the service / runtime on every path (v1, v2, v3): the existing DIRECT
+        // error path - an error status, never a 200 with a plain answer, no retry.
+        for (String version : java.util.List.of("v1", "v2", "v3")) {
+            webTestClient.post().uri("/api/" + version + "/invoke").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                    .exchange().expectStatus().is5xxServerError();
+            webTestClient.post().uri("/api/" + version + "/stream").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                    .exchange().expectStatus().is5xxServerError();
+        }
+        org.mockito.Mockito.verifyNoInteractions(workerService);
+    }
+
+    @Test
+    void declaredToolCallingIsServedOnV3() {
+        // TOOL_CALLING + DIRECT_PROTOCOL_V3 are declared: Console sends tool requests here; auto reaches the service.
+        when(workerService.invoke(any(WorkerRequest.class))).thenReturn(Mono.just(new ChatResponse("ok", null)));
+        webTestClient.post().uri("/api/v3/invoke").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"f\",\"parameters\":{\"type\":\"object\"}}],\"toolChoice\":{\"mode\":\"AUTO\"}}")
+                .exchange().expectStatus().isOk();
         org.mockito.Mockito.verify(workerService, org.mockito.Mockito.times(1)).invoke(any(WorkerRequest.class));
-        org.mockito.Mockito.verify(workerService, org.mockito.Mockito.times(1)).stream(any(WorkerRequest.class));
     }
 }

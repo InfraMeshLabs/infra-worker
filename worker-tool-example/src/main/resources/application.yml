@@ -8,10 +8,15 @@ infra:
     # Ollama has no strict mode (strict requests are refused), and a request with tools plus a format is refused too.
     # DIRECT_PROTOCOL_V2: this Worker also serves /api/v2/* (WorkerController), where Console sends format requests over DIRECT.
     # STRUCTURED_OUTPUT_WITH_TOOLS is not declared: with a format set, Ollama stopped calling tools.
+    # TOOL_CALLING (infra-node 0.1.10): this Worker serves tool definitions (auto / none), tool history and results, invoke and stream.
+    # TOOL_CHOICE_REQUIRED / TOOL_CHOICE_NAMED are not declared: Ollama has no tool_choice, so "required" and a named function are refused.
+    # DIRECT_PROTOCOL_V3: this Worker serves /api/v3/* (WorkerController), where Console sends tool requests over DIRECT.
     capabilities:
       - STRUCTURED_OUTPUT_JSON_OBJECT
       - STRUCTURED_OUTPUT_JSON_SCHEMA
       - DIRECT_PROTOCOL_V2
+      - TOOL_CALLING
+      - DIRECT_PROTOCOL_V3
 
 spring:
   ai:

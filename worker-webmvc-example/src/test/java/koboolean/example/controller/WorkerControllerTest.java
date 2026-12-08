@@ -104,14 +104,14 @@ class WorkerControllerTest {
 
     @Test
     void toolCallingRefusal_endsAsAnError_notAPlainAnswer_andIsNotRetried() {
-        // The service refuses before the runtime (WorkerService.refuseToolCalling - runtime calls are checked in OllamaChatOptionsRequestTest);
-        // DIRECT keeps the existing error path (an error status on the real server - DirectActiveRequestsTest), no success body, no retry.
-        when(workerService.invoke(any(WorkerRequest.class))).thenThrow(new com.inframesh.node.connection.NodeRequestException(
-                koboolean.example.service.WorkerService.UNSUPPORTED_TOOL_CALLING, "This worker does not support tool calling"));
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> mockMvc.perform(post("/api/v1/invoke").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"f\",\"parameters\":{\"type\":\"object\"}}]}")))
-                .hasRootCauseInstanceOf(com.inframesh.node.connection.NodeRequestException.class);
-        org.mockito.Mockito.verify(workerService, org.mockito.Mockito.times(1)).invoke(any(WorkerRequest.class));
+        // This Worker declares no TOOL_CALLING: the controller's ToolCallingGuard refuses before the service (and the runtime) on v1, v2 and v3 -
+        // the existing DIRECT error path (an error status on the real server - DirectActiveRequestsTest), no success body, no retry.
+        for (String path : java.util.List.of("/api/v1/invoke", "/api/v2/invoke", "/api/v3/invoke")) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"f\",\"parameters\":{\"type\":\"object\"}}]}")))
+                    .as(path).hasRootCauseInstanceOf(com.inframesh.node.connection.NodeRequestException.class)
+                    .rootCause().extracting("code").isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING);
+        }
+        org.mockito.Mockito.verifyNoInteractions(workerService);
     }
 }

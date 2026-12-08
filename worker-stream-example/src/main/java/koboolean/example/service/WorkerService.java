@@ -1,8 +1,9 @@
 package koboolean.example.service;
 
 import com.inframesh.node.connection.NodeRequestException;
+import com.inframesh.node.connection.ToolCallingGuard;
+import com.inframesh.node.dto.connection.NodeError;
 import com.inframesh.node.dto.ChatMessage;
-import com.inframesh.node.enums.ChatRole;
 import com.inframesh.node.dto.ChatOptions;
 import com.inframesh.node.dto.ChatResponse;
 import com.inframesh.node.dto.ChatStreamResponse;
@@ -60,14 +61,11 @@ public class WorkerService {
 
     // This example does not run tools. Refuse, before the runtime is called, a request that offers tools (tools with tool_choice other than
     // none - WorkerRequest.offersTools()) or carries tool history (assistant tool calls / tool results): answering it as plain text would
-    // silently drop them. tool_choice none without tool history is a plain request. See worker-tool-example for tool calling.
-    public static final String UNSUPPORTED_TOOL_CALLING = "UNSUPPORTED_TOOL_CALLING";
-
+    // silently drop them. tool_choice none without tool history is a plain request. See worker-tool-example for tool calling. Same rule
+    // and code as the SDK's ToolCallingGuard (this Worker declares no TOOL_CALLING), which already refuses these on every endpoint.
     private static void refuseToolCalling(WorkerRequest request) {
-        boolean toolHistory = request.messages().stream()
-                .anyMatch(message -> message.role() == ChatRole.TOOL || !message.toolCalls().isEmpty());
-        if (request.offersTools() || toolHistory) {
-            throw new NodeRequestException(UNSUPPORTED_TOOL_CALLING, "This worker does not support tool calling");
+        if (ToolCallingGuard.usesTools(request)) {
+            throw new NodeRequestException(NodeError.UNSUPPORTED_TOOL_CALLING, "This worker does not support tool calling");
         }
     }
 

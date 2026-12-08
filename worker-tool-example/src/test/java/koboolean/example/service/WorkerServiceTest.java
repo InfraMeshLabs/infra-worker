@@ -136,9 +136,9 @@ class WorkerServiceTest {
 
         for (ToolChoice forced : List.of(ToolChoice.REQUIRED, ToolChoice.tool("get_weather"))) {
             assertThat(catchThrowableOfType(NodeRequestException.class, () -> workerService.invoke(toolsWithChoice(forced, ask)).block()).getCode())
-                    .isEqualTo(WorkerService.UNSUPPORTED_TOOL_CHOICE);
+                    .isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CHOICE);
             assertThat(catchThrowableOfType(NodeRequestException.class, () -> workerService.stream(toolsWithChoice(forced, ask)).blockLast()).getCode())
-                    .isEqualTo(WorkerService.UNSUPPORTED_TOOL_CHOICE);
+                    .isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CHOICE);
         }
         verifyNoInteractions(chatModel);
     }

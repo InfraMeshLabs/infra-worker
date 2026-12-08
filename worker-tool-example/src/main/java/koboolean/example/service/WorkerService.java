@@ -7,6 +7,7 @@ import com.inframesh.node.dto.ChatStreamResponse;
 import com.inframesh.node.dto.ToolCall;
 import com.inframesh.node.dto.ToolCallDelta;
 import com.inframesh.node.connection.NodeRequestException;
+import com.inframesh.node.dto.connection.NodeError;
 import com.inframesh.node.dto.ToolChoice;
 import com.inframesh.node.dto.ToolDefinition;
 import com.inframesh.node.dto.Usage;
@@ -67,14 +68,13 @@ public class WorkerService {
 
     // Ollama has no tool_choice (neither Spring AI's OllamaChatOptions nor Ollama's chat request carries one), so "required" and a named
     // function cannot be honoured: refuse them before the runtime is called instead of running them as auto. auto runs as before; none
-    // withholds the tool definitions (toToolCallbacks) and keeps earlier tool calls / results.
-    public static final String UNSUPPORTED_TOOL_CHOICE = "UNSUPPORTED_TOOL_CHOICE";
-
+    // withholds the tool definitions (toToolCallbacks) and keeps earlier tool calls / results. This Worker declares TOOL_CALLING but not
+    // TOOL_CHOICE_REQUIRED / TOOL_CHOICE_NAMED, so the SDK's ToolCallingGuard already refuses them with the same code.
     private static void refuseForcedToolChoice(WorkerRequest request) {
         ToolChoice toolChoice = request.toolChoice();
         if (request.offersTools() && toolChoice != null
                 && (toolChoice.mode() == ToolChoiceMode.REQUIRED || toolChoice.mode() == ToolChoiceMode.TOOL)) {
-            throw new NodeRequestException(UNSUPPORTED_TOOL_CHOICE, "This worker does not support tool_choice " + toolChoice.mode());
+            throw new NodeRequestException(NodeError.UNSUPPORTED_TOOL_CHOICE, "This worker does not support tool_choice " + toolChoice.mode());
         }
     }
 

@@ -88,7 +88,7 @@ The SDK is published to Maven Central as `io.github.inframeshai:inframesh-node`.
 
 ```gradle
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.9'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.10'
 }
 ```
 
@@ -816,8 +816,21 @@ with the code below; DIRECT answers an error status, OUTBOUND sends `ERROR` / `S
 | `worker-tool-example` (Ollama) | runs | tool definitions withheld, history kept | refused: `UNSUPPORTED_TOOL_CHOICE` (Ollama has no tool_choice) | kept |
 | `worker-webmvc-example`, `worker-stream-example` | refused: `UNSUPPORTED_TOOL_CALLING` | plain request when there is no tool history | refused | refused |
 
-The SDK has no capability for tool calling or `toolChoice`, so Console cannot tell what a CUSTOM Worker supports: a Worker refuses what it
-cannot honour itself.
+Since `infra-node` `0.1.10` a Worker declares what it serves, and its health reports `capabilityRevision: 2` so Console knows the
+declaration is explicit:
+
+- `TOOL_CALLING` - tool definitions (`AUTO` / `NONE`), tool history and results, `invoke` and `stream`. `worker-tool-example` declares it;
+  the other two do not.
+- `TOOL_CHOICE_REQUIRED` / `TOOL_CHOICE_NAMED` - only with `TOOL_CALLING`, and only when the runtime really forces the choice. None of
+  these examples declares them (Ollama has no tool_choice), so Console does not send them.
+- `DIRECT_PROTOCOL_V3` - the Worker serves `POST /api/v3/invoke` / `/api/v3/stream`. Over DIRECT, Console sends a request that
+  depends on the tool contract (tools, tool history, a forced choice, a format with tools or tool history) only there, to a Worker
+  that declares it. `worker-tool-example` declares it. A Worker without the v3 paths answers 404 before running anything and Console
+  does not fall back to v1 / v2 (checked by swapping a `0.1.9` build in at the same endpoint). Declaring v3 does not imply v2.
+
+Every endpoint (v1, v2, v3) checks `ResponseFormatGuard` first, then `ToolCallingGuard`, before the runtime is called; OUTBOUND handlers
+are wrapped by the SDK the same way. The refusal codes are the SDK's `NodeError.UNSUPPORTED_TOOL_CALLING` / `UNSUPPORTED_TOOL_CHOICE`.
+After upgrading to `0.1.10`, a Worker that serves tools must declare `TOOL_CALLING` - without it the SDK refuses every tool request.
 
 ---
 
@@ -864,13 +877,16 @@ A declared format covers `invoke` and `stream`. With `infra-node` `0.1.9`:
   handlers as v1). Over DIRECT, Console sends format requests only there; plain requests stay on v1.
 
 - OUTBOUND: the SDK refuses an undeclared or malformed format with `UNSUPPORTED_RESPONSE_FORMAT` before your handler runs.
-  DIRECT: the SDK does not own `/api/v1/invoke` / `/api/v1/stream`, so these examples call `ResponseFormatGuard.check` there.
+  DIRECT: the SDK does not own `/api/v1/*`, `/api/v2/*` or `/api/v3/*`, so these examples call `ResponseFormatGuard.check` (then
+  `ToolCallingGuard.check`) there.
+- A final structured answer after the tools ran (tool history, no new tools) needs only the format capability - plus `TOOL_CALLING`
+  on `0.1.10`; `STRUCTURED_OUTPUT_WITH_TOOLS` is about new tools offered together with a format.
 - Over DIRECT, a Worker on `infra-node` `0.1.7` or older ignores the field on `/api/v1/*` and answers in plain text (checked);
   the v2 paths do not exist there, so a Worker swapped in at the same endpoint answers 404 before running anything.
 
 | Module | Runtime call | `JSON_OBJECT` | `JSON_SCHEMA` | `strict` | With tools | Declared in `application.yml` |
 |---|---|---|---|---|---|---|
-| `worker-webmvc-example`, `worker-tool-example` | Ollama `format` (`"json"` / the schema object), with `think: false` | yes | yes | refused | refused | `JSON_OBJECT`, `JSON_SCHEMA`, `DIRECT_PROTOCOL_V2` |
+| `worker-webmvc-example`, `worker-tool-example` | Ollama `format` (`"json"` / the schema object), with `think: false` | yes | yes | refused | refused | `JSON_OBJECT`, `JSON_SCHEMA`, `DIRECT_PROTOCOL_V2` (tool example also `TOOL_CALLING`, `DIRECT_PROTOCOL_V3`) |
 | `worker-stream-example` | OpenAI-compatible `response_format`, sent unchanged (`name`, `description`, `schema`; `strict` only when set) | forwarded | forwarded | forwarded | tools are not mapped | `DIRECT_PROTOCOL_V2` only (runtime not checked) |
 
 Checked against Ollama 0.40.21 with `gemma4:e4b` and `qwen3:14b` (other versions / models are not checked):
@@ -970,7 +986,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.9'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.10'
 }
 ```
 
@@ -1253,7 +1269,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.9'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.10'
 }
 ```
 

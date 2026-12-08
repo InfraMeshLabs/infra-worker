@@ -151,11 +151,11 @@ class OllamaChatOptionsRequestTest {
 
     @Test
     void toolRequests_areRefusedBeforeTheRuntime() {
-        assertThat(refusedCode(List.of(ChatMessage.user("weather?")), List.of(WEATHER), null)).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
-        assertThat(refusedCode(List.of(ChatMessage.user("weather?")), List.of(WEATHER), ToolChoice.REQUIRED)).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+        assertThat(refusedCode(List.of(ChatMessage.user("weather?")), List.of(WEATHER), null)).isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING);
+        assertThat(refusedCode(List.of(ChatMessage.user("weather?")), List.of(WEATHER), ToolChoice.REQUIRED)).isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING);
         // tool history alone, and none with tool history, cannot be answered without tool support either
-        assertThat(refusedCode(TOOL_HISTORY, List.of(), null)).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
-        assertThat(refusedCode(TOOL_HISTORY, List.of(WEATHER), ToolChoice.NONE)).isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+        assertThat(refusedCode(TOOL_HISTORY, List.of(), null)).isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING);
+        assertThat(refusedCode(TOOL_HISTORY, List.of(WEATHER), ToolChoice.NONE)).isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING);
     }
 
     @Test

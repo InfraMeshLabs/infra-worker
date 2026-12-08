@@ -174,9 +174,9 @@ class OpenAiResponseFormatRequestTest {
         WorkerRequest historyOnly = new WorkerRequest(null, history, null, List.of(), null, null);
 
         assertThat(catchThrowableOfType(NodeRequestException.class, () -> workerService.invoke(offered).block(Duration.ofSeconds(10))).getCode())
-                .isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+                .isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING);
         assertThat(catchThrowableOfType(NodeRequestException.class, () -> workerService.stream(historyOnly).collectList().block(Duration.ofSeconds(10))).getCode())
-                .isEqualTo(WorkerService.UNSUPPORTED_TOOL_CALLING);
+                .isEqualTo(com.inframesh.node.dto.connection.NodeError.UNSUPPORTED_TOOL_CALLING);
         assertThat(REQUESTS).as("the runtime is never called").isEmpty();
 
         // tool_choice none without tool history is a plain request: served, no tools sent
