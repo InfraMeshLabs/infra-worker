@@ -6,10 +6,14 @@ import com.inframesh.node.dto.worker.WorkerRequest;
 import com.inframesh.node.connection.ResponseFormatGuard;
 import com.inframesh.node.connection.ToolCallingGuard;
 import com.inframesh.node.controller.NodeEndpoints;
+import com.inframesh.node.connection.NodeRequestException;
+import com.inframesh.node.dto.connection.NodeError;
 import com.inframesh.node.monitor.ActiveRequestCounter;
 import com.inframesh.node.properties.NodeProperties;
 import koboolean.example.service.WorkerService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,4 +61,12 @@ public class WorkerController {
                 .doFinally(signal -> activeRequestCounter.decrement());
     }
 
+    // A malformed DIRECT request is the caller's error (400), not a Worker failure. Every other refusal keeps its existing response.
+    @ExceptionHandler(NodeRequestException.class)
+    public ResponseEntity<NodeError> malformed(NodeRequestException e) {
+        if (!NodeError.MALFORMED_PAYLOAD.equals(e.getCode())) {
+            throw e;
+        }
+        return ResponseEntity.badRequest().body(e.nodeError());
+    }
 }

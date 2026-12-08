@@ -70,6 +70,11 @@ public class WorkerService {
     }
 
     private Prompt toPrompt(WorkerRequest request) {
+        // A request without messages (or with a message without a role) cannot be answered - refuse it as malformed instead of failing
+        // inside the runtime call. DIRECT answers it with 400 (WorkerController), OUTBOUND with MALFORMED_PAYLOAD.
+        if (request.messages() == null || request.messages().isEmpty() || request.messages().stream().anyMatch(message -> message == null || message.role() == null)) {
+            throw new NodeRequestException(NodeError.MALFORMED_PAYLOAD, "messages must contain at least one message with a role");
+        }
         // The response format is checked first (format + tools keeps its UNSUPPORTED_RESPONSE_FORMAT refusal), then tool requests / history.
         org.springframework.ai.chat.prompt.ChatOptions options = toChatOptions(request);
         refuseToolCalling(request);

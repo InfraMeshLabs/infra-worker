@@ -79,6 +79,11 @@ public class WorkerService {
     }
 
     private Prompt toPrompt(WorkerRequest request) {
+        // A request without messages (or with a message without a role) cannot be answered - refuse it as malformed instead of failing
+        // inside the runtime call. DIRECT answers it with 400 (WorkerController), OUTBOUND with MALFORMED_PAYLOAD.
+        if (request.messages() == null || request.messages().isEmpty() || request.messages().stream().anyMatch(message -> message == null || message.role() == null)) {
+            throw new NodeRequestException(NodeError.MALFORMED_PAYLOAD, "messages must contain at least one message with a role");
+        }
         refuseForcedToolChoice(request);
         List<Message> messages = request.messages().stream()
                 .map(this::toMessage)
