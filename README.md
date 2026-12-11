@@ -904,7 +904,8 @@ Checked against Ollama 0.40.21 with `gemma4:e4b` and `qwen3:14b` (other versions
 
 Spring AI 2.0.1 note (`worker-stream-example`): its own `OpenAiChatModel.ResponseFormat` names every schema `"json_schema"`, drops
 `description` and sends `strict: true` when strict is not set. The example therefore sends `JSON_SCHEMA` as the whole
-`response_format` through `extraBody`; `JSON_OBJECT` uses Spring AI's option. Smoke tests against a real runtime run with
+`response_format` through `extraBody`; `JSON_OBJECT` uses Spring AI's option. On Spring AI 2.1.0 the example sends the same
+request body (checked against a recording OpenAI-compatible stub). Smoke tests against a real runtime run with
 `STRUCTURED_OUTPUT_SMOKE=true` (`OllamaStructuredOutputSmokeTest`; `OpenAiCompatibleStructuredOutputSmokeTest` also needs
 `OPENAI_COMPAT_SMOKE_BASE_URL` / `OPENAI_COMPAT_SMOKE_MODEL`).
 
@@ -928,7 +929,7 @@ should not be silently discarded by the Worker adapter.
 Options a request leaves unset keep the Worker's configured defaults (`spring.ai.*.chat.model`, `temperature`, ...). Spring AI 2.0.1's
 `OllamaChatModel` / `OpenAiChatModel` use the Prompt's options as given, without merging those defaults (Ollama refuses options without
 a model: `model cannot be null or empty`; OpenAI needs its own options type), so the examples start from
-`chatModel.getOptions().mutate()` and override only what the request sets.
+`chatModel.getOptions().mutate()` and override only what the request sets (kept as is on Spring AI 2.1.0).
 
 If an underlying runtime does not support a requested capability, the Worker should handle that limitation explicitly rather than silently changing the meaning of the request.
 
