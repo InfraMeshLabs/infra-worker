@@ -992,8 +992,9 @@ dependencies {
 ```
 
 Until a version is on Maven Central, publish it from the `infra-node` repository with
-`./gradlew publishToMavenLocal` and add `mavenLocal()` to the repositories (this repository's
-root build already does).
+`./gradlew publishToMavenLocal` and build with the init script in
+[Local SDK Development Dependency](#local-sdk-development-dependency) (this repository's build resolves
+from Maven Central only).
 
 ---
 
@@ -1261,16 +1262,21 @@ To try an `infra-node` change before it is released, publish it to Maven Local f
 
 ```bash
 cd ../infra-node && ./gradlew publishToMavenLocal
+cd ../infra-worker && ./gradlew -I /path/to/local-sdk.gradle build
 ```
 
-```gradle
-repositories {
-    mavenLocal()
-    mavenCentral()
-}
+The build itself resolves from Maven Central only. The init script lets just the SDK come from `~/.m2`:
 
-dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.11'
+```gradle
+// local-sdk.gradle - keep it outside the repository. Only inframesh-node comes from ~/.m2;
+// everything else still resolves from Maven Central.
+allprojects {
+    repositories {
+        exclusiveContent {
+            forRepository { mavenLocal() }
+            filter { includeModule('io.github.inframeshai', 'inframesh-node') }
+        }
+    }
 }
 ```
 

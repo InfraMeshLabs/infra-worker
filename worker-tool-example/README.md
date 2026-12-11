@@ -59,7 +59,8 @@ dependencies {
 ```
 
 To build against an `infra-node` version that is not on Maven Central yet, publish it locally from
-the `infra-node` repository first (`./gradlew publishToMavenLocal`); the root build reads `mavenLocal()`.
+the `infra-node` repository first (`./gradlew publishToMavenLocal`) and build with the init script in the root README
+(Local SDK Development Dependency) - the build itself resolves from Maven Central only.
 
 Health (`GET /api/v1/health`) and API key authentication (`X-Infra-Api-Key`) under
 `/api/v1/**` are provided automatically by the SDK's `NodeAutoConfiguration` — there is no
