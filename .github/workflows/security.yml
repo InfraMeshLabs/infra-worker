@@ -1,0 +1,85 @@
+name: Security scan
+
+# §7.12 (D483 / D484 / D486): OSV vulnerability scan of the Worker examples' Gradle dependency graphs (CycloneDX SBOM).
+# Same assets and severity gate as infra-console's security-scan.yml (.github/security-scan, copied from 7cb3b42 -
+# osv_gate.py / test_osv_gate.py unchanged, cyclonedx.init.gradle extended by the resolution check and buildscript lockfiles).
+#   Gated (HIGH / CRITICAL fail): each example's runtimeClasspath - what its application runs with (Servlet and Reactive).
+#   Reported only: every configuration (test / build-time) and the plugin / buildscript classpath.
+# Weekly + manual, and on pushes that change a dependency declaration. Read-only, no secrets, no artifacts; the SBOM
+# never leaves the runner (D25). No build, test, LLM runtime or Ollama here. gradle-wrapper.yml is unchanged.
+on:
+  schedule:
+    - cron: '29 3 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [dev, main]
+    paths:
+      - '**/build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - '.github/security-scan/**'
+      - '.github/workflows/security.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  osv:
+    name: OSV scan (Java examples)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # The wrapper jar must match Gradle's published checksums before ./gradlew runs.
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      # No Gradle cache - this job is not latency sensitive, and nothing restored from a cache feeds the scan.
+      - name: Set up JDK
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Pinned binary, checked against the SHA-256 that matched both the GitHub Release asset digest
+      # and the release's osv-scanner_SHA256SUMS when it was approved (same value as infra-console).
+      - name: Install OSV-Scanner
+        env:
+          OSV_VERSION: v2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/$OSV_VERSION/osv-scanner_linux_amd64"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum --check --strict -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" --version | grep -qx "osv-scanner version: ${OSV_VERSION#v}"
+
+      # Regression test of the gate itself (fake scanner, no network): a broken gate must not look like a clean scan.
+      - name: Test OSV gate
+        run: python3 -I .github/security-scan/test_osv_gate.py
+
+      # sbomResolutionCheck fails when a scanned dependency cannot be resolved (CycloneDX would leave it out silently).
+      - name: Generate Gradle SBOMs and buildscript lockfiles (runner only)
+        run: |
+          init=.github/security-scan/cyclonedx.init.gradle
+          ./gradlew --no-daemon -q -I "$init" sbomResolutionCheck cyclonedxBom -PsbomConfigs=runtimeClasspath
+          for p in worker-stream-example worker-webmvc-example worker-tool-example; do
+            cp "$p/build/reports/cyclonedx-direct/bom.json" "$RUNNER_TEMP/$p-runtime.cdx.json"
+          done
+          ./gradlew --no-daemon -q -I "$init" -DbuildscriptLockDir="$RUNNER_TEMP/buildscript" \
+            sbomResolutionCheck cyclonedxBom buildEnvironment --write-locks
+          cp build/reports/cyclonedx/bom.json "$RUNNER_TEMP/worker-all.cdx.json"
+
+      - name: OSV scan
+        run: |
+          t=()
+          for p in worker-stream-example worker-webmvc-example worker-tool-example; do
+            t+=("$p=prod:$RUNNER_TEMP/$p-runtime.cdx.json" "$p-buildscript=report:$RUNNER_TEMP/buildscript/$p/buildscript-gradle.lockfile")
+          done
+          python3 -I .github/security-scan/osv_gate.py --scanner "$RUNNER_TEMP/osv-scanner" "${t[@]}" \
+            "worker-all=report:$RUNNER_TEMP/worker-all.cdx.json"
