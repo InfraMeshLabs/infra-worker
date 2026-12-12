@@ -88,7 +88,7 @@ The SDK is published to Maven Central as `io.github.inframeshai:inframesh-node`.
 
 ```gradle
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.13'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.14'
 }
 ```
 
@@ -988,7 +988,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.13'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.14'
 }
 ```
 
