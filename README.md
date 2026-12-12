@@ -88,7 +88,7 @@ The SDK is published to Maven Central as `io.github.inframeshai:inframesh-node`.
 
 ```gradle
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.11'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.13'
 }
 ```
 
@@ -624,12 +624,13 @@ inframesh:
 
     outbound:
       heartbeat-interval: 10s
+      response-timeout: 30s     # infra-node 0.1.13+: no frame from Console this long -> reconnect (0 disables)
       reconnect:
         initial-delay: 1s
         max-delay: 30s
 ```
 
-`node-id` and `credential` are the values issued by Node Registration; they are read from the environment and are never logged. Every example module ships this as an opt-in `outbound` Spring profile (`src/main/resources/application-outbound.yml`):
+`node-id` and `credential` are the values issued by Node Registration; they are read from the environment and are never logged. Since infra-node `0.1.13` each heartbeat also sends a standard WebSocket Ping; if Console sends no frame for `response-timeout` (default 30s, `0` disables) the Worker drops the connection and reconnects with the same `node-id` / `credential` - in-flight requests on that connection are cancelled, never re-run, and their Runtime execution is not guaranteed to stop. A proxy between Worker and Console must pass Ping / Pong frames; a proxy that answers Pings itself hides a stopped Console. Every example module ships this as an opt-in `outbound` Spring profile (`src/main/resources/application-outbound.yml`):
 
 ```bash
 INFRAMESH_CONSOLE_URL=https://console.example.com \
@@ -987,7 +988,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.11'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.13'
 }
 ```
 
