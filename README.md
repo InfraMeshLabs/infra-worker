@@ -312,6 +312,8 @@ POST /api/v1/stream
 
 Streaming Workers return generated content incrementally rather than waiting for the complete inference result.
 
+Response framing (infra-node `docs/wire-protocol.md` §3.4): `text/event-stream` (one `ChatStreamResponse` per SSE `data:` event) is the **standard** for new Workers; `application/x-ndjson` and a streamed `application/json` array are **accepted for compatibility**. The Java examples here return `Flux<ChatStreamResponse>` without declaring a type, so Spring answers Console's `Accept: */*` with a streamed `application/json` array - checked over real HTTP for `worker-stream-example` (elements sent as produced, read one by one by Console's client). They stay as they are; switching them to SSE is not required.
+
 ```text
 WorkerRequest
        │
