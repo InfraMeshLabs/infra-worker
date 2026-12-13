@@ -677,7 +677,11 @@ public NodeRequestHandler<WorkerRequest, ChatResponse> outboundRequestHandler(Wo
 
 The SDK runs the handler off the WebSocket listener thread (blocking is safe; heartbeats and other in-flight requests keep working), replies with `RESPONSE`, and turns an inference exception into an `ERROR` carrying its message. A Worker with no such bean still connects and heartbeats normally but rejects `REQUEST`s with an `ERROR`. Connection details — handshake headers, heartbeat, reconnect with exponential backoff and jitter, graceful shutdown, dropping a late RESPONSE for a replaced connection — are documented in the `infra-node` README.
 
-Streaming over the outbound connection is not implemented yet, so `/api/v1/stream` remains DIRECT-only.
+Streaming over the outbound connection is supported. Register a `NodeStreamRequestHandler` bean: the SDK answers Console's `STREAM_REQUEST` with `STREAM_CHUNK`s and one `STREAM_COMPLETE` / `STREAM_ERROR`, cancels the subscription on `CANCEL` or a lost connection, and counts the stream in `activeRequests` until it ends. `worker-stream-example` registers one (`outboundStreamRequestHandler`, the same pipeline as its DIRECT `/api/v1/stream`); see the `infra-node` README (Serving streams).
+
+- Console sends streaming requests only to Workers whose streaming setting (`streamingEnabled`) is on, whatever the connection mode.
+- `worker-webmvc-example` and `worker-tool-example` register only the `NodeRequestHandler` - a `STREAM_REQUEST` would get no answer, so keep streaming off for them in OUTBOUND mode.
+- Format / tool limits are the same as DIRECT and are checked against the capabilities of the connection the request is sent on.
 
 ---
 
@@ -942,7 +946,8 @@ Console uses the request `sessionId` only to keep a session on the same Worker (
 
 - Do not use `sessionId` as an authentication or authorization mechanism.
 - Do not grant access to user or tenant data based on `sessionId` alone.
-- Assume that different members of the same team may send the same `sessionId`. Console authenticates each client with its own team member API key, but Session Affinity is shared per team, and the Worker protocol does not carry the caller's identity.
+- Assume that different members of the same team may send the same `sessionId`. Console authenticates each client with its own team member API key, but Session Affinity is shared per team.
+- `WorkerRequest` carries the caller as `teamUuid` / `memberUuid` (DIRECT and OUTBOUND, taken from Console's authentication result, never from client input). They are identifiers, not credentials, and are `null` from an older Console - scope per-user state by them, not by `sessionId`, and authenticate any store that keeps it yourself (see the `infra-node` README).
 - A stateful Worker that stores conversation history, caches or files per session must enforce its own user / tenant isolation.
 
 Session Affinity selects a Worker. It is not an authorization boundary.
