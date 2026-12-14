@@ -21,7 +21,7 @@ translates between the InfraMesh protocol and the AI runtime's own tool-calling 
 | Purpose | Tool Calling example Worker (plus plain chat) |
 | Web stack | Spring WebFlux (Netty) |
 | AI runtime | Spring AI `ChatModel` — Ollama by default |
-| SDK dependency | `io.github.inframeshai:inframesh-node:0.1.14` (Maven artifact, no `infra-node` source dependency) |
+| SDK dependency | `io.github.inframeshai:inframesh-node:0.1.15` (Maven artifact, no `infra-node` source dependency; **not on Maven Central yet** - build with `--include-build ../infra-node`, see the root README *Local SDK Development Dependency*) |
 | Default port | `8083` |
 
 It sits alongside the other two example Workers, each demonstrating a different concern:
@@ -54,7 +54,7 @@ dependency on `infra-node` sources:
 
 ```gradle
 dependencies {
-    implementation 'io.github.inframeshai:inframesh-node:0.1.14'
+    implementation 'io.github.inframeshai:inframesh-node:0.1.15'
 }
 ```
 

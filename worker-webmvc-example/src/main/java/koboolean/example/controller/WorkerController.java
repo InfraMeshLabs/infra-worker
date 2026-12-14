@@ -41,7 +41,8 @@ public class WorkerController {
         ToolCallingGuard.check(request, nodeProperties.capabilities());
         activeRequestCounter.increment();
         try {
-            return workerService.invoke(request);
+            // Request deadline (timeoutMillis): DIRECT only - the SDK enforces it over OUTBOUND (DirectRequestDeadline).
+            return DirectRequestDeadline.run(request.timeoutMillis(), () -> workerService.invoke(request));
         } finally {
             activeRequestCounter.decrement();
         }

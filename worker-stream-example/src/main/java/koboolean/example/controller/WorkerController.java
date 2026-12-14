@@ -12,13 +12,17 @@ import com.inframesh.node.monitor.ActiveRequestCounter;
 import com.inframesh.node.properties.NodeProperties;
 import koboolean.example.service.WorkerService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.time.Duration;
 
 /**
  * DIRECT transport entry point. DIRECT requests never pass through infra-node's OUTBOUND
@@ -46,6 +50,7 @@ public class WorkerController {
                     ToolCallingGuard.check(request, nodeProperties.capabilities());
                     return workerService.invoke(request);
                 })
+                .transform(response -> withinDeadline(request.timeoutMillis(), response))
                 .doOnSubscribe(subscription -> activeRequestCounter.increment())
                 .doFinally(signal -> activeRequestCounter.decrement());
     }
@@ -59,6 +64,24 @@ public class WorkerController {
                 })
                 .doOnSubscribe(subscription -> activeRequestCounter.increment())
                 .doFinally(signal -> activeRequestCounter.decrement());
+    }
+
+    // Request deadline (infra-node 0.1.15 timeoutMillis), DIRECT only - over OUTBOUND the SDK enforces it, so it is never applied twice.
+    // Absent: as before. Zero or negative: already expired - 504 before the runtime is called. Positive: the budget, measured from
+    // subscription, bounds the call; when it runs out the call is cancelled (which aborts its runtime HTTP call) and the answer is 504.
+    // The runtime's own timeouts stay - the shorter one wins. Streams are not bounded (Console does not send it for them).
+    private static Mono<ChatResponse> withinDeadline(Long timeoutMillis, Mono<ChatResponse> response) {
+        if (timeoutMillis == null) {
+            return response;
+        }
+        if (timeoutMillis <= 0) {
+            return Mono.error(WorkerController::deadlineExceeded);
+        }
+        return response.timeout(Duration.ofMillis(timeoutMillis), Mono.error(WorkerController::deadlineExceeded));
+    }
+
+    private static ResponseStatusException deadlineExceeded() {
+        return new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "Request deadline (timeoutMillis) exceeded");
     }
 
     // A malformed DIRECT request is the caller's error (400), not a Worker failure. Every other refusal keeps its existing response.

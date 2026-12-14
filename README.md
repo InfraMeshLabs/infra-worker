@@ -302,6 +302,26 @@ This separation allows the Worker contract to remain independent from the underl
 
 ---
 
+## Request deadline (DIRECT)
+
+Console (with infra-node `0.1.15`, not yet on Maven Central) sends `WorkerRequest.timeoutMillis` on a non-streaming invoke: the
+remaining time budget of the whole client request, computed right before sending. Over OUTBOUND the SDK enforces it. It does not
+own the DIRECT `/api/v1/invoke` endpoint, so the example controllers do (only there - an OUTBOUND request is never bounded twice):
+
+| `timeoutMillis` | Behaviour |
+|---|---|
+| absent | as before (an older Console, or a stream - streams are never bounded by it) |
+| `0` or negative | already expired: `504`, the runtime is not called |
+| positive | the budget, measured from the controller, bounds the invoke; when it runs out the call is stopped and the answer is `504` |
+
+The runtime's own timeouts stay (the shorter limit wins), and the budget is never reset. How the call is stopped: `worker-webmvc-example`
+interrupts the request thread (like an OUTBOUND CANCEL - Spring AI's Ollama client aborts its HTTP call); `worker-stream-example` and
+`worker-tool-example` cancel the invoke `Mono` (the OpenAI call through `CancellableOpenAiCalls`, the Ollama call through the
+`boundedElastic` interrupt). Verified against stub runtimes: the runtime HTTP connection is closed at the budget, the request leaves
+`activeRequests`, and the next request runs normally. Whether a real model stops computing when the connection closes depends on
+the runtime and is not verified. Console never sends an expired budget and stops waiting at the same budget itself, so this mainly
+frees the Worker and its runtime when Console has already given up. No new error code: Console reads DIRECT errors by status only.
+
 # Streaming
 
 Workers may optionally provide streaming inference through:
@@ -1265,8 +1285,23 @@ This heterogeneous execution model is one of the primary goals of InfraMesh.
 
 # Local SDK Development Dependency
 
-To try an `infra-node` change before it is released, publish it to Maven Local from the
-`infra-node` repository and depend on that version:
+**Current state:** the three examples declare `inframesh-node:0.1.15`, which is **not on Maven Central yet** (the published
+latest is `0.1.14`; `0.1.15` is planned for January 2027). Until it is published a plain `./gradlew build` fails with
+`Could not find io.github.inframeshai:inframesh-node:0.1.15` - build against an `infra-node` source checkout next to this
+repository instead (Gradle composite build; nothing is read from `~/.m2`):
+
+```bash
+./gradlew --include-build ../infra-node build
+```
+
+IntelliJ IDEA: open this repository, then in the Gradle tool window use *Link Gradle Project* on `../infra-node` (or add it under
+*Settings → Build Tools → Gradle → composite build*) - the IDE then substitutes the SDK sources. `bootRun` / `bootJar` take the same
+`--include-build ../infra-node` argument. `./gradlew --include-build ../infra-node :worker-webmvc-example:dependencyInsight
+--dependency inframesh-node --configuration runtimeClasspath` must show `project :infra-node:inframesh-node`. Once `0.1.15` is on
+Maven Central the plain build works again and the argument is no longer needed.
+
+To try an `infra-node` change through a local Maven repository instead, publish it to Maven Local from the
+`infra-node` repository and depend on that version (make sure no older artifact with the same version is left in `~/.m2`):
 
 ```bash
 cd ../infra-node && ./gradlew publishToMavenLocal
