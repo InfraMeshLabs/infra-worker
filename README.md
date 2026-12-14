@@ -1382,6 +1382,12 @@ The corresponding `infra-node` version should be treated as the source of truth 
 
 ---
 
+# Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md). Do not open public issues with vulnerability details.
+
+---
+
 # License
 
 Apache License 2.0
