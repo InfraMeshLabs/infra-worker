@@ -24,7 +24,9 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -50,7 +52,8 @@ public class WorkerService {
     public Flux<ChatStreamResponse> stream(WorkerRequest request) {
         log.debug("Handling stream request, sessionId={}", request.sessionId());
 
-        return Flux.defer(() -> chatModel.stream(toPrompt(request)))
+        // Cancelling this Flux (client disconnect, OUTBOUND CANCEL) also aborts the HTTP call - see CancellableOpenAiCalls.
+        return openAiCalls.stream(tag -> chatModel.stream(toPrompt(request, tag)))
                 .mapNotNull(response -> {
                     Generation generation = response.getResult();
                     return generation != null
@@ -70,6 +73,10 @@ public class WorkerService {
     }
 
     private Prompt toPrompt(WorkerRequest request) {
+        return toPrompt(request, null);
+    }
+
+    private Prompt toPrompt(WorkerRequest request, String streamTag) {
         // A request without messages (or with a message without a role) cannot be answered - refuse it as malformed instead of failing
         // inside the runtime call. DIRECT answers it with 400 (WorkerController), OUTBOUND with MALFORMED_PAYLOAD.
         if (request.messages() == null || request.messages().isEmpty() || request.messages().stream().anyMatch(message -> message == null || message.role() == null)) {
@@ -78,6 +85,9 @@ public class WorkerService {
         // The response format is checked first (format + tools keeps its UNSUPPORTED_RESPONSE_FORMAT refusal), then tool requests / history.
         org.springframework.ai.chat.prompt.ChatOptions options = toChatOptions(request);
         refuseToolCalling(request);
+        if (streamTag != null) {
+            options = withStreamTag(options, streamTag);
+        }
         List<Message> messages = request.messages().stream()
                 .map(this::toMessage)
                 .toList();
@@ -93,6 +103,15 @@ public class WorkerService {
             // Unreachable: tool results are refused before (refuseToolCalling).
             case TOOL -> new AssistantMessage(message.content());
         };
+    }
+
+    // The tag travels as a request header (CancellableOpenAiCalls strips it before sending). Starts from the request's options,
+    // or from the model's defaults like toChatOptions does, and keeps any configured custom headers.
+    private org.springframework.ai.chat.prompt.ChatOptions withStreamTag(org.springframework.ai.chat.prompt.ChatOptions options, String tag) {
+        OpenAiChatOptions base = (OpenAiChatOptions) (options != null ? options : chatModel.getOptions());
+        Map<String, String> headers = new HashMap<>(base.getCustomHeaders() != null ? base.getCustomHeaders() : Map.of());
+        headers.put(CancellableOpenAiCalls.STREAM_HEADER, tag);
+        return base.mutate().customHeaders(headers).build();
     }
 
     private org.springframework.ai.chat.prompt.ChatOptions toChatOptions(WorkerRequest request) {
