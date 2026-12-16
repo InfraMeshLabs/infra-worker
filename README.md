@@ -634,7 +634,7 @@ infra-worker  Worker Reference Implementation + Inference
 
 A Worker never implements connection infrastructure itself; `infra-worker` contains no WebSocket, heartbeat, or reconnect code.
 
-DIRECT requires no configuration beyond `infra.node.api-key` and is the default of `worker-webmvc-example` and `worker-tool-example` (`worker-stream-example` starts OUTBOUND - see below). OUTBOUND is opt-in: the `infra-node` dependency already contains the connection, which is auto-configured only when `connection-mode` is `OUTBOUND`:
+DIRECT requires no configuration beyond `infra.node.api-key` (the examples read it from `INFRA_NODE_API_KEY` and commit no key - unset, every request is rejected with `401`) and is the default of `worker-webmvc-example` and `worker-tool-example` (`worker-stream-example` starts OUTBOUND - see below). OUTBOUND is opt-in: the `infra-node` dependency already contains the connection, which is auto-configured only when `connection-mode` is `OUTBOUND`:
 
 ```yaml
 inframesh:
@@ -1038,7 +1038,7 @@ server:
 
 infra:
   node:
-    api-key: <UUID issued by Infra Console>
+    api-key: ${INFRA_NODE_API_KEY:}   # UUID issued by Infra Console - from the environment, never committed
 
 spring:
   ai:
@@ -1052,7 +1052,12 @@ spring:
         temperature: 0.7
 ```
 
-The API key should correspond to the Worker registered in Infra Console.
+The API key is the one Infra Console issued for this Worker (DIRECT). Pass it as `INFRA_NODE_API_KEY`; without it the Worker
+starts but answers every request with `401`.
+
+**Do not commit node secrets to the examples.** A Node API key, `nodeId` or `credential` in a committed `application*.yml`, README
+or script is public: use an environment placeholder with an empty default (`${INFRA_NODE_API_KEY:}`, `${INFRAMESH_NODE_ID:}`,
+`${INFRAMESH_NODE_CREDENTIAL:}`), and if a real value was ever committed, revoke it in the Console that issued it (Git history keeps it).
 
 Configuration for the actual AI runtime is Worker implementation-specific.
 
@@ -1063,21 +1068,25 @@ Configuration for the actual AI runtime is Worker implementation-specific.
 Blocking example:
 
 ```bash
-./gradlew --include-build ../infra-node :worker-webmvc-example:bootRun
+INFRA_NODE_API_KEY=<node api key> ./gradlew --include-build ../infra-node :worker-webmvc-example:bootRun
 ```
 
-Streaming example (connects OUTBOUND by default - see above; its runtime is an OpenAI-compatible endpoint, not Ollama: set
-`SPRING_AI_OPENAI_BASE_URL` / `SPRING_AI_OPENAI_CHAT_MODEL` - the committed `base-url` is a LAN vLLM address that will not exist on
-your network, and vLLM itself is not verified; an Ollama `/v1` endpoint was used for the cancellation checks):
+Streaming example (connects OUTBOUND by default - see above - with `INFRAMESH_NODE_ID` / `INFRAMESH_NODE_CREDENTIAL` from Node
+Registration; nothing is committed, and without them Console rejects the handshake). Its runtime is an OpenAI-compatible endpoint,
+not Ollama: the default `base-url` is `http://localhost:8000/v1` (vLLM's default port); point `SPRING_AI_OPENAI_BASE_URL` /
+`SPRING_AI_OPENAI_CHAT_MODEL` at your runtime. vLLM itself is not verified; an Ollama `/v1` endpoint was used for the cancellation
+checks:
 
 ```bash
-./gradlew --include-build ../infra-node :worker-stream-example:bootRun
+INFRAMESH_NODE_ID=<uuid> INFRAMESH_NODE_CREDENTIAL=<credential> \
+SPRING_AI_OPENAI_BASE_URL=<http://host:port/v1> SPRING_AI_OPENAI_CHAT_MODEL=<model> \
+  ./gradlew --include-build ../infra-node :worker-stream-example:bootRun
 ```
 
 Tool-capable example:
 
 ```bash
-./gradlew --include-build ../infra-node :worker-tool-example:bootRun
+INFRA_NODE_API_KEY=<node api key> ./gradlew --include-build ../infra-node :worker-tool-example:bootRun
 ```
 
 ---

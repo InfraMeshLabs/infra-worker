@@ -91,7 +91,7 @@ server:
   port: 8083
 infra:
   node:
-    api-key: <UUID issued by Infra Console>
+    api-key: ${INFRA_NODE_API_KEY:}   # UUID issued by Infra Console - from the environment, never committed
 spring:
   ai:
     model:
@@ -110,8 +110,10 @@ Any Ollama model advertising the `tools` capability (check with `ollama show <mo
 ## Run
 
 ```bash
-./gradlew --include-build ../infra-node :worker-tool-example:bootRun
+INFRA_NODE_API_KEY=<node api key> ./gradlew --include-build ../infra-node :worker-tool-example:bootRun
 ```
+
+Without `INFRA_NODE_API_KEY` the Worker starts but rejects every request with `401`.
 
 ## Console connection
 
