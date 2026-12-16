@@ -3,13 +3,13 @@
 # instead of the DIRECT (Console-calls-Worker) mode used by default.
 #
 # nodeId/credential come from Node Registration and must never be committed;
-# they are read from environment variables here.
+# they are read from environment variables here (no default: unset means Console rejects the handshake).
 inframesh:
   node:
     connection-mode: ${INFRAMESH_CONNECTION_MODE:OUTBOUND}
     console-url: ${INFRAMESH_CONSOLE_URL:http://localhost:8080}
-    node-id: ${INFRAMESH_NODE_ID:7b2fd6ca-f3ef-472d-b3b1-a391e066a3a2}
-    credential: ${INFRAMESH_NODE_CREDENTIAL:C7E1vKRegJlwMM4S2NTOSdzBXgOX4irxD19X2NoynAE}
+    node-id: ${INFRAMESH_NODE_ID:}
+    credential: ${INFRAMESH_NODE_CREDENTIAL:}
     outbound:
       heartbeat-interval: 10s
       health-interval: 30s
