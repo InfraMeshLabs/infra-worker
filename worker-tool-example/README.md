@@ -110,7 +110,7 @@ Any Ollama model advertising the `tools` capability (check with `ollama show <mo
 ## Run
 
 ```bash
-./gradlew :worker-tool-example:bootRun
+./gradlew --include-build ../infra-node :worker-tool-example:bootRun
 ```
 
 ## Console connection

@@ -634,7 +634,7 @@ infra-worker  Worker Reference Implementation + Inference
 
 A Worker never implements connection infrastructure itself; `infra-worker` contains no WebSocket, heartbeat, or reconnect code.
 
-DIRECT requires no configuration beyond `infra.node.api-key` and matches every example module's default `application.yml`. OUTBOUND is opt-in: the `infra-node` dependency already contains the connection, which is auto-configured only when `connection-mode` is `OUTBOUND`:
+DIRECT requires no configuration beyond `infra.node.api-key` and is the default of `worker-webmvc-example` and `worker-tool-example` (`worker-stream-example` starts OUTBOUND - see below). OUTBOUND is opt-in: the `infra-node` dependency already contains the connection, which is auto-configured only when `connection-mode` is `OUTBOUND`:
 
 ```yaml
 inframesh:
@@ -652,13 +652,15 @@ inframesh:
         max-delay: 30s
 ```
 
-`node-id` and `credential` are the values issued by Node Registration; they are read from the environment and are never logged. Since infra-node `0.1.13` each heartbeat also sends a standard WebSocket Ping; if Console sends no frame for `response-timeout` (default 30s, `0` disables) the Worker drops the connection and reconnects with the same `node-id` / `credential` - in-flight requests on that connection are cancelled, never re-run, and their Runtime execution is not guaranteed to stop. A proxy between Worker and Console must pass Ping / Pong frames; a proxy that answers Pings itself hides a stopped Console. Every example module ships this as an opt-in `outbound` Spring profile (`src/main/resources/application-outbound.yml`):
+`node-id` and `credential` are the values issued by Node Registration; they are read from the environment and are never logged. Since infra-node `0.1.13` each heartbeat also sends a standard WebSocket Ping; if Console sends no frame for `response-timeout` (default 30s, `0` disables) the Worker drops the connection and reconnects with the same `node-id` / `credential` - in-flight requests on that connection are cancelled, never re-run, and their Runtime execution is not guaranteed to stop. A proxy between Worker and Console must pass Ping / Pong frames; a proxy that answers Pings itself hides a stopped Console. Every example module ships this as an `outbound` Spring profile (`src/main/resources/application-outbound.yml`) - opt-in, except in
+`worker-stream-example`, whose `application.yml` activates it by default (`spring.profiles.active: outbound`; start it with
+`--spring.profiles.active=default` and an `infra.node.api-key` to run it DIRECT):
 
 ```bash
 INFRAMESH_CONSOLE_URL=https://console.example.com \
 INFRAMESH_NODE_ID=<uuid> \
 INFRAMESH_NODE_CREDENTIAL=<credential> \
-./gradlew :worker-stream-example:bootRun --args='--spring.profiles.active=outbound'
+./gradlew --include-build ../infra-node :worker-stream-example:bootRun --args='--spring.profiles.active=outbound'
 ```
 
 ## Inference over Outbound Connection
@@ -1061,19 +1063,21 @@ Configuration for the actual AI runtime is Worker implementation-specific.
 Blocking example:
 
 ```bash
-./gradlew :worker-webmvc-example:bootRun
+./gradlew --include-build ../infra-node :worker-webmvc-example:bootRun
 ```
 
-Streaming example:
+Streaming example (connects OUTBOUND by default - see above; its runtime is an OpenAI-compatible endpoint, not Ollama: set
+`SPRING_AI_OPENAI_BASE_URL` / `SPRING_AI_OPENAI_CHAT_MODEL` - the committed `base-url` is a LAN vLLM address that will not exist on
+your network, and vLLM itself is not verified; an Ollama `/v1` endpoint was used for the cancellation checks):
 
 ```bash
-./gradlew :worker-stream-example:bootRun
+./gradlew --include-build ../infra-node :worker-stream-example:bootRun
 ```
 
 Tool-capable example:
 
 ```bash
-./gradlew :worker-tool-example:bootRun
+./gradlew --include-build ../infra-node :worker-tool-example:bootRun
 ```
 
 ---
