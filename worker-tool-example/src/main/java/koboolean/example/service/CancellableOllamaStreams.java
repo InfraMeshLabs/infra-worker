@@ -1,5 +1,6 @@
 package koboolean.example.service;
 
+import com.inframesh.node.worker.DirectCalls;
 import org.springframework.boot.webclient.WebClientCustomizer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -34,12 +35,15 @@ public class CancellableOllamaStreams implements WebClientCustomizer {
         }));
     }
 
-    /** Cancelling the returned Flux ends the HTTP call that {@code stream} makes. */
+    /**
+     * Cancelling the returned Flux ends the HTTP call that {@code stream} makes - which is what {@code endsOnCancel} says to the DIRECT
+     * call status (DIRECT_WORKER_CALL_STATUS).
+     */
     static <T> Flux<T> cancellable(Flux<T> stream) {
         return Flux.defer(() -> {
             Cancelled cancelled = new Cancelled(Sinks.empty());
-            return stream.contextWrite(context -> context.put(Cancelled.class, cancelled))
-                    .doOnCancel(cancelled.signal()::tryEmitEmpty);
+            return DirectCalls.endsOnCancel(stream.contextWrite(context -> context.put(Cancelled.class, cancelled))
+                    .doOnCancel(cancelled.signal()::tryEmitEmpty));
         });
     }
 }

@@ -5,6 +5,8 @@ import com.inframesh.node.dto.worker.WorkerRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -59,6 +61,20 @@ class StreamCancellationTest {
         String token = "{\"model\":\"m\",\"created_at\":\"2026-01-01T00:00:00Z\",\"message\":{\"role\":\"assistant\",\"content\":\"a\"},\"done\":false}\n";
         assertClosedOnCancel("HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n"
                 + Integer.toHexString(token.length()) + "\r\n" + token + "\r\n");
+    }
+
+    /** A cancelled invoke makes no further runtime call: neither when its call is cut nor while it waits to retry a failed one. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"})
+    void cancelledInvoke_isNotRetried(String answered) throws Exception {
+        Disposable invoke = workerService.invoke(new WorkerRequest(null, List.of(ChatMessage.user("hi")), null, null, null, null)).subscribe();
+        try (Socket call = CALLS.poll(10, TimeUnit.SECONDS)) {
+            assertThat(call).isNotNull();
+            call.getOutputStream().write(answered.getBytes(StandardCharsets.UTF_8));
+            Thread.sleep(300);
+            invoke.dispose();
+            assertThat(CALLS.poll(5, TimeUnit.SECONDS)).as("another runtime call").isNull();
+        }
     }
 
     private void assertClosedOnCancel(String answeredSoFar) throws Exception {

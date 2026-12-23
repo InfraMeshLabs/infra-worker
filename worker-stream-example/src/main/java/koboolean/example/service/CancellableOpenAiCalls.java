@@ -65,9 +65,10 @@ public class CancellableOpenAiCalls implements OpenAiHttpClientBuilderCustomizer
             String tag = UUID.randomUUID().toString();
             Scope scope = new Scope();
             streams.put(tag, scope);
-            return Flux.defer(() -> streamingCall.apply(tag))
+            // endsOnCancel: the cancel closes the HTTP call, so a cancelled DIRECT stream counts as finished (DIRECT_WORKER_CALL_STATUS).
+            return DirectCalls.endsOnCancel(Flux.defer(() -> streamingCall.apply(tag))
                     .doOnCancel(scope::cancel)
-                    .doFinally(signal -> streams.remove(tag));
+                    .doFinally(signal -> streams.remove(tag)));
         });
     }
 

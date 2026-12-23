@@ -49,12 +49,13 @@ class AbandonedCallRetryTest {
 
     @Test
     void retriesOfAnAbandonedCallEndSoon_andOnlyThenItIsFinished() throws Exception {
+        int before = RUNTIME_CALLS.get();
         HttpClient http = HttpClient.newHttpClient();
         String callId = UUID.randomUUID().toString();
         CompletableFuture<HttpResponse<String>> call = http.sendAsync(request("/api/v1/invoke").header("X-Infra-Worker-Call-Id", callId)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}]}")).build(), HttpResponse.BodyHandlers.ofString());
-        while (RUNTIME_CALLS.get() == 0) {
+        while (RUNTIME_CALLS.get() == before) {
             Thread.sleep(10);
         }
         call.cancel(true);
@@ -65,11 +66,24 @@ class AbandonedCallRetryTest {
             Thread.sleep(50);
         }
         assertThat(status).contains("FINISHED");
-        assertThat(RUNTIME_CALLS).hasValueBetween(3, 4); // the first call and its retries, all before FINISHED
+        assertThat(RUNTIME_CALLS.get() - before).isBetween(3, 4); // the first call and its retries, all before FINISHED
         assertThat((System.nanoTime() - abandonedAt) / 1_000_000).isBetween(1_000L, 15_000L);
         int calls = RUNTIME_CALLS.get();
         Thread.sleep(1_500);
         assertThat(RUNTIME_CALLS).hasValue(calls);
+    }
+
+    /** The deadline also ends the retries: it fires while the first back-off sleeps, and no runtime call follows. */
+    @Test
+    void deadlineDuringTheBackOff_endsTheRetries() throws Exception {
+        int before = RUNTIME_CALLS.get();
+        long started = System.nanoTime();
+        HttpResponse<String> response = HttpClient.newHttpClient().send(request("/api/v1/invoke").header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"messages\":[{\"role\":\"USER\",\"content\":\"hi\"}],\"timeoutMillis\":500}")).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(504);
+        assertThat((System.nanoTime() - started) / 1_000_000).isBetween(450L, 950L);
+        Thread.sleep(4_000);    // both back-offs (1s + 2s) would be over
+        assertThat(RUNTIME_CALLS.get() - before).isEqualTo(1);
     }
 
     private HttpRequest.Builder request(String path) {

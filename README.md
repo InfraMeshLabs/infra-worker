@@ -1183,7 +1183,8 @@ status" in the `infra-node` README before you declare it in your own Worker.
 
 - `worker-webmvc-example`: nothing else to do - a synchronous handler has ended when it returns.
 - `worker-stream-example`, `worker-tool-example`: WebFlux. Their blocking invoke runs through `DirectCalls.blocking(...)`, so a call that
-  ignores its cancel counts as running until it has really returned.
+  ignores its cancel counts as running until it has really returned. Their streams are wrapped in `DirectCalls.endsOnCancel(...)`, because
+  cancelling them closes the runtime connection; without it a cancelled stream would be answered `UNKNOWN`.
 - "Ended" is about this Worker's handler. The runtime behind it may go on computing for a while.
 
 ---
