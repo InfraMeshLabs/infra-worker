@@ -21,6 +21,8 @@ subprojects {
 
         tasks.withType(Test).configureEach {
             useJUnitPlatform()
+            // 임의 Port 시험 서버는 접속하는 주소(127.0.0.1)에만 연다. 와일드카드로 열면 macOS는 다른 Process가 127.0.0.1의 같은 Port에서 Listen 중이어도 허용해 접속이 그쪽으로 간다(실측 16,000회 중 19회).
+            systemProperty 'server.address', '127.0.0.1'
             // Test-only node API key, new on every run: application.yml commits no key (INFRA_NODE_API_KEY, empty = every request 401).
             environment 'INFRA_NODE_API_KEY', UUID.randomUUID().toString()
         }
