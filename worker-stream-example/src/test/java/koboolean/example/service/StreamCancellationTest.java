@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,6 +39,7 @@ class StreamCancellationTest {
             + "\"delta\":{\"role\":\"assistant\",\"content\":\"x\"},\"finish_reason\":null}]}\n\n";
     private static final Queue<CountDownLatch> CLOSED = new ConcurrentLinkedQueue<>();
     private static final Queue<String> TAG_HEADERS = new ConcurrentLinkedQueue<>();
+    private static final AtomicInteger SILENT_CALLS = new AtomicInteger();
     private static final HttpServer SERVER = start();
 
     @Autowired
@@ -54,6 +56,15 @@ class StreamCancellationTest {
                 TAG_HEADERS.add(tag == null ? "absent" : tag);
                 // "endless": a chunk every 50ms until the client goes away; "short": 3 chunks then [DONE].
                 boolean endless = body.contains("endless");
+                if (body.contains("silent")) {
+                    // A runtime still working on the first token: no response headers yet.
+                    SILENT_CALLS.incrementAndGet();
+                    try {
+                        Thread.sleep(3_000);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 CountDownLatch closed = new CountDownLatch(1);
                 if (endless) {
                     CLOSED.add(closed);
@@ -101,6 +112,25 @@ class StreamCancellationTest {
         CountDownLatch closed = CLOSED.peek();
         assertThat(closed).isNotNull();
         assertThat(closed.await(2, TimeUnit.SECONDS)).as("the runtime sees the connection closed, not only an idle reader").isTrue();
+        assertThat(calls.trackedStreams()).isZero();
+    }
+
+    // The OpenAI client retries a call that failed with an IOException - a cancelled call included (after about 0.5s). The retry of an
+    // ended stream must not reach the runtime: nobody reads it and nothing would cancel it.
+    @Test
+    void cancelBeforeTheFirstResponse_isNotRetriedAgainstTheRuntime() throws Exception {
+        SILENT_CALLS.set(0);
+        Disposable stream = workerService.stream(request("silent")).subscribe(chunk -> { }, error -> { });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (SILENT_CALLS.get() == 0 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(SILENT_CALLS).hasValue(1);
+
+        stream.dispose();
+
+        Thread.sleep(2_500); // past the client's retry delays (0.5s, 1s)
+        assertThat(SILENT_CALLS).as("runtime calls").hasValue(1);
         assertThat(calls.trackedStreams()).isZero();
     }
 

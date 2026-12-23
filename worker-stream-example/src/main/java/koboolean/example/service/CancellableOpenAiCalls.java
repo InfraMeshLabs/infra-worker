@@ -47,6 +47,10 @@ public class CancellableOpenAiCalls implements OpenAiHttpClientBuilderCustomizer
             Scope scope = tag != null ? streams.get(tag) : CURRENT.get();
             if (scope != null) {
                 scope.track(chain.call());
+            } else if (tag != null) {
+                // Its stream has already ended: this is the OpenAI client retrying the call we cancelled. Without a scope nothing
+                // could cancel it, and the runtime would generate a full answer nobody reads.
+                chain.call().cancel();
             }
             return chain.proceed(tag != null ? request.newBuilder().removeHeader(STREAM_HEADER).build() : request);
         });
