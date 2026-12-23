@@ -10,10 +10,13 @@ infra:
     # Ollama has no strict mode (strict requests are refused), and a request with tools plus a format is refused too.
     # DIRECT_PROTOCOL_V2: this Worker also serves /api/v2/* (WorkerController), where Console sends format requests over DIRECT.
     # STRUCTURED_OUTPUT_WITH_TOOLS is not declared: with a format set, Ollama stopped calling tools.
+    # DIRECT_WORKER_CALL_STATUS (infra-node 0.1.15): the SDK remembers which DIRECT calls still run here, so a Console that takes over from
+    # a killed one releases the slots of finished calls at once instead of after its lease (5 minutes). Nothing else to do on Spring MVC.
     capabilities:
       - STRUCTURED_OUTPUT_JSON_OBJECT
       - STRUCTURED_OUTPUT_JSON_SCHEMA
       - DIRECT_PROTOCOL_V2
+      - DIRECT_WORKER_CALL_STATUS
 
 spring:
   ai:
@@ -24,5 +27,14 @@ spring:
       chat:
         model: gemma4:e4b
         temperature: 0.7
+    # A synchronous Servlet handler is not told that its caller has gone, so it goes on retrying a failing runtime for nobody. Spring AI's
+    # defaults (10 attempts, backoff up to 3 minutes) can keep that up for about 19 minutes; a transient error still gets two retries here.
+    # A request with timeoutMillis (Console 0.4.0) also ends at its deadline (DirectRequestDeadline).
+    retry:
+      max-attempts: 3
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 5s
   application:
     name: worker-webmvc-example

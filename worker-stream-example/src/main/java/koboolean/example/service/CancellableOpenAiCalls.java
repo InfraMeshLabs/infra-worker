@@ -1,5 +1,6 @@
 package koboolean.example.service;
 
+import com.inframesh.node.worker.DirectCalls;
 import okhttp3.Call;
 import okhttp3.Request;
 import org.springframework.ai.openai.http.okhttp.OpenAiHttpClientBuilderCustomizer;
@@ -7,7 +8,6 @@ import org.springframework.ai.openai.http.okhttp.SpringAiOpenAiHttpClient;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 
 import java.util.Map;
 import java.util.UUID;
@@ -79,7 +79,9 @@ public class CancellableOpenAiCalls implements OpenAiHttpClientBuilderCustomizer
     public <T> Mono<T> call(Callable<T> blockingCall) {
         return Mono.defer(() -> {
             Scope scope = new Scope();
-            return Mono.fromCallable(() -> {
+            // DirectCalls.blocking = fromCallable on boundedElastic, and a DIRECT call counts as running until the runtime call has
+            // really returned (DIRECT_WORKER_CALL_STATUS).
+            return DirectCalls.blocking(() -> {
                         CURRENT.set(scope);
                         try {
                             return blockingCall.call();
@@ -87,7 +89,6 @@ public class CancellableOpenAiCalls implements OpenAiHttpClientBuilderCustomizer
                             CURRENT.remove();
                         }
                     })
-                    .subscribeOn(Schedulers.boundedElastic())
                     .doOnCancel(scope::cancel);
         });
     }

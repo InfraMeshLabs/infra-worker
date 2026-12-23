@@ -701,7 +701,7 @@ public NodeRequestHandler<WorkerRequest, ChatResponse> outboundRequestHandler(Wo
 
 The SDK runs the handler off the WebSocket listener thread (blocking is safe; heartbeats and other in-flight requests keep working), replies with `RESPONSE`, and turns an inference exception into an `ERROR` carrying its message. A Worker with no such bean still connects and heartbeats normally but rejects `REQUEST`s with an `ERROR`. Connection details — handshake headers, heartbeat, reconnect with exponential backoff and jitter, graceful shutdown, dropping a late RESPONSE for a replaced connection — are documented in the `infra-node` README.
 
-Streaming over the outbound connection is supported. Register a `NodeStreamRequestHandler` bean: the SDK answers Console's `STREAM_REQUEST` with `STREAM_CHUNK`s and one `STREAM_COMPLETE` / `STREAM_ERROR`, cancels the subscription on `CANCEL` or a lost connection, and counts the stream in `activeRequests` until it ends. `worker-stream-example` registers one (`outboundStreamRequestHandler`, the same pipeline as its DIRECT `/api/v1/stream`); see the `infra-node` README (Serving streams). Cancelling a `worker-stream-example` stream (DIRECT client disconnect, OUTBOUND `CANCEL`) also cancels its OpenAI HTTP call: `CancellableOpenAiCalls` tags the streaming request with an internal header (removed before it is sent) and cancels that call, because closing the Spring AI stream after chunks have started only stops reading - the runtime connection would stay open, and the runtime keep generating, until the call timeout. Verified against a real Ollama (DIRECT, through Console and directly): it stops generating (`stop: cancel task`) right after the disconnect. Also verified against a real Ollama: an OUTBOUND `worker-stream-example` stream ends the same way on Console's `CANCEL`, and `worker-tool-example` needs no such tag - cancelling its Spring AI Ollama stream already closes the runtime connection.
+Streaming over the outbound connection is supported. Register a `NodeStreamRequestHandler` bean: the SDK answers Console's `STREAM_REQUEST` with `STREAM_CHUNK`s and one `STREAM_COMPLETE` / `STREAM_ERROR`, cancels the subscription on `CANCEL` or a lost connection, and counts the stream in `activeRequests` until it ends. `worker-stream-example` registers one (`outboundStreamRequestHandler`, the same pipeline as its DIRECT `/api/v1/stream`); see the `infra-node` README (Serving streams). Cancelling a `worker-stream-example` stream (DIRECT client disconnect, OUTBOUND `CANCEL`) also cancels its OpenAI HTTP call: `CancellableOpenAiCalls` tags the streaming request with an internal header (removed before it is sent) and cancels that call, because closing the Spring AI stream after chunks have started only stops reading - the runtime connection would stay open, and the runtime keep generating, until the call timeout. Verified against a real Ollama (DIRECT, through Console and directly): it stops generating (`stop: cancel task`) right after the disconnect. Also verified against a real Ollama: an OUTBOUND `worker-stream-example` stream ends the same way on Console's `CANCEL`, and `worker-tool-example` closes the runtime connection as well. Before the first token that needs `CancellableOllamaStreams`: Spring AI 2.1.0's `OllamaApi` holds back a cancel until the first chunk, so Ollama kept loading the model and reading the prompt for a caller that was gone.
 
 - Console sends streaming requests only to Workers whose streaming setting (`streamingEnabled`) is on, whatever the connection mode.
 - `worker-webmvc-example` and `worker-tool-example` register only the `NodeRequestHandler` - a `STREAM_REQUEST` would get no answer, so keep streaming off for them in OUTBOUND mode.
@@ -1171,6 +1171,29 @@ Conceptually:
 The Worker does not need to use Spring AI.
 
 The important requirement is to follow the **InfraMesh Worker contract defined by `infra-node`**.
+
+---
+
+# DIRECT Call Status
+
+All three examples declare `DIRECT_WORKER_CALL_STATUS` (`infra-node` `0.1.15`). Console holds one capacity slot per call; when the Console
+process that sent a call is killed, the Console that takes over asks the Worker whether that call is over and frees the slot at once,
+instead of after its lease (5 minutes by default). The SDK does the tracking and answers `GET /api/v1/calls/{callId}`; see "DIRECT call
+status" in the `infra-node` README before you declare it in your own Worker.
+
+- `worker-webmvc-example`: nothing else to do - a synchronous handler has ended when it returns.
+- `worker-stream-example`, `worker-tool-example`: WebFlux. Their blocking invoke runs through `DirectCalls.blocking(...)`, so a call that
+  ignores its cancel counts as running until it has really returned.
+- "Ended" is about this Worker's handler. The runtime behind it may go on computing for a while.
+
+---
+
+# Retries of a Failing Runtime
+
+A synchronous Servlet handler is not told that its caller has gone. With Spring AI's defaults (10 attempts, backoff up to 3 minutes) a
+failing runtime can keep one abandoned call busy for about 19 minutes, holding its capacity slot. `worker-webmvc-example` therefore limits
+`spring.ai.retry` to 3 attempts with 1-2 s in between. A request that carries `timeoutMillis` also ends at its deadline
+([Request deadline](#request-deadline-direct)). The WebFlux examples stop retrying when the caller goes away.
 
 ---
 

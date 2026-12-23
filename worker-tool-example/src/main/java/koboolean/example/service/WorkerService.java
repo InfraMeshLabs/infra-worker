@@ -14,6 +14,7 @@ import com.inframesh.node.dto.Usage;
 import com.inframesh.node.dto.worker.WorkerRequest;
 import com.inframesh.node.enums.FinishReason;
 import com.inframesh.node.enums.ToolChoiceMode;
+import com.inframesh.node.worker.DirectCalls;
 import koboolean.example.tool.StaticToolCallback;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +31,6 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,15 +50,16 @@ public class WorkerService {
     public Mono<ChatResponse> invoke(WorkerRequest request) {
         log.debug("Handling invoke request, sessionId={}", request.sessionId());
 
-        return Mono.fromCallable(() -> chatModel.call(toPrompt(request)))
-                .subscribeOn(Schedulers.boundedElastic())
+        // DirectCalls.blocking = fromCallable on boundedElastic, and a DIRECT call counts as running until the runtime call has really
+        // returned (DIRECT_WORKER_CALL_STATUS).
+        return DirectCalls.blocking(() -> chatModel.call(toPrompt(request)))
                 .map(this::toChatResponse);
     }
 
     public Flux<ChatStreamResponse> stream(WorkerRequest request) {
         log.debug("Handling stream request, sessionId={}", request.sessionId());
 
-        return Flux.defer(() -> chatModel.stream(toPrompt(request)))
+        return CancellableOllamaStreams.cancellable(Flux.defer(() -> chatModel.stream(toPrompt(request))))
                 .mapNotNull(this::toChatStreamResponse);
     }
 
