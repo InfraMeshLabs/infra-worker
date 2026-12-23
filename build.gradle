@@ -18,6 +18,8 @@ subprojects {
             testImplementation 'io.projectreactor:reactor-test'
             testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
         }
+        // 세 예제의 시험이 함께 쓰는 도구(ConnectionDiagnostics)
+        sourceSets.test.java.srcDir rootProject.file('test-support/java')
 
         tasks.withType(Test).configureEach {
             useJUnitPlatform()

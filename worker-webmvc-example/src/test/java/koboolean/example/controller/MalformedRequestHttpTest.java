@@ -1,6 +1,8 @@
 package koboolean.example.controller;
 
 import com.inframesh.node.controller.NodeEndpoints;
+import koboolean.example.support.ConnectionDiagnostics;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * messages is refused with 400 before the runtime is called (no model runtime is needed for this test).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "infra.node.api-key=" + MalformedRequestHttpTest.API_KEY)
+@ExtendWith(ConnectionDiagnostics.class)
 class MalformedRequestHttpTest {
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
