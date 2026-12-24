@@ -1,7 +1,9 @@
 package koboolean.example;
 
 import com.inframesh.node.connection.NodeRequestHandler;
+import com.inframesh.node.connection.NodeStreamRequestHandler;
 import com.inframesh.node.dto.ChatResponse;
+import com.inframesh.node.dto.ChatStreamResponse;
 import com.inframesh.node.dto.worker.WorkerRequest;
 import koboolean.example.service.WorkerService;
 import org.springframework.boot.SpringApplication;
@@ -25,6 +27,12 @@ public class WorkerToolExampleApplication {
     @Bean
     public NodeRequestHandler<WorkerRequest, ChatResponse> outboundRequestHandler(WorkerService workerService) {
         return NodeRequestHandler.of(WorkerRequest.class, request -> workerService.invoke(request).block());
+    }
+
+    /** STREAM_REQUEST handler: the same pipeline as DIRECT's {@code POST /api/v1/stream}. The SDK owns the stream lifecycle and the active count. */
+    @Bean
+    public NodeStreamRequestHandler<WorkerRequest, ChatStreamResponse> outboundStreamRequestHandler(WorkerService workerService) {
+        return NodeStreamRequestHandler.of(WorkerRequest.class, workerService::stream);
     }
 
     /**

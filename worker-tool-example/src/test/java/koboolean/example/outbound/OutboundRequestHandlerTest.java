@@ -1,9 +1,11 @@
 package koboolean.example.outbound;
 
 import com.inframesh.node.connection.NodeRequestHandler;
+import com.inframesh.node.connection.NodeStreamRequestHandler;
 import com.inframesh.node.connection.OutboundNodeConnection;
 import com.inframesh.node.dto.ChatMessage;
 import com.inframesh.node.dto.ChatResponse;
+import com.inframesh.node.dto.ChatStreamResponse;
 import com.inframesh.node.dto.worker.WorkerRequest;
 import koboolean.example.service.WorkerService;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
@@ -34,6 +37,9 @@ class OutboundRequestHandlerTest {
     @Autowired
     private NodeRequestHandler<WorkerRequest, ChatResponse> handler;
 
+    @Autowired
+    private NodeStreamRequestHandler<WorkerRequest, ChatStreamResponse> streamHandler;
+
     @MockitoBean
     private WorkerService workerService;
 
@@ -48,6 +54,14 @@ class OutboundRequestHandlerTest {
 
         assertThat(handler.requestType()).isEqualTo(WorkerRequest.class);
         assertThat(handler.handle(new WorkerRequest(List.of(ChatMessage.user("hello")), null)).message()).isEqualTo("hi");
+    }
+
+    @Test
+    void streamHandler_delegatesToTheSamePipelineAsDirect() {
+        ChatStreamResponse chunk = new ChatStreamResponse("hi");
+        when(workerService.stream(any(WorkerRequest.class))).thenReturn(Flux.just(chunk));
+
+        assertThat(Flux.from(streamHandler.handle(new WorkerRequest(List.of(ChatMessage.user("hello")), null))).collectList().block()).containsExactly(chunk);
     }
 
     @Test
