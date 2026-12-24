@@ -1,6 +1,6 @@
 package koboolean.example.service;
 
-import com.inframesh.node.worker.DirectCalls;
+import com.inframesh.node.worker.WorkerCalls;
 import okhttp3.Call;
 import okhttp3.Request;
 import org.springframework.ai.openai.http.okhttp.OpenAiHttpClientBuilderCustomizer;
@@ -65,8 +65,8 @@ public class CancellableOpenAiCalls implements OpenAiHttpClientBuilderCustomizer
             String tag = UUID.randomUUID().toString();
             Scope scope = new Scope();
             streams.put(tag, scope);
-            // endsOnCancel: the cancel closes the HTTP call, so a cancelled DIRECT stream counts as finished (DIRECT_WORKER_CALL_STATUS).
-            return DirectCalls.endsOnCancel(Flux.defer(() -> streamingCall.apply(tag))
+            // endsOnCancel: the cancel closes the HTTP call, so a cancelled stream counts as finished (DIRECT_WORKER_CALL_STATUS).
+            return WorkerCalls.endsOnCancel(Flux.defer(() -> streamingCall.apply(tag))
                     .doOnCancel(scope::cancel)
                     .doFinally(signal -> streams.remove(tag)));
         });
@@ -80,9 +80,9 @@ public class CancellableOpenAiCalls implements OpenAiHttpClientBuilderCustomizer
     public <T> Mono<T> call(Callable<T> blockingCall) {
         return Mono.defer(() -> {
             Scope scope = new Scope();
-            // DirectCalls.blocking = fromCallable on boundedElastic, and a DIRECT call counts as running until the runtime call has
+            // WorkerCalls.blocking = fromCallable on boundedElastic, and the call counts as running until the runtime call has
             // really returned (DIRECT_WORKER_CALL_STATUS).
-            return DirectCalls.blocking(() -> {
+            return WorkerCalls.blocking(() -> {
                         CURRENT.set(scope);
                         try {
                             return blockingCall.call();

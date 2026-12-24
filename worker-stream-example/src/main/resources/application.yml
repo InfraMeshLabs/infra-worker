@@ -8,7 +8,7 @@ infra:
   node:
     # DIRECT_WORKER_CALL_STATUS (infra-node 0.1.15): the SDK remembers which DIRECT calls still run here, so a Console that takes over from
     # a killed one releases the slots of finished calls at once instead of after its lease (5 minutes). WebFlux: blocking work goes
-    # through DirectCalls.blocking (CancellableOpenAiCalls).
+    # through WorkerCalls.blocking (CancellableOpenAiCalls).
     capabilities:
       - DIRECT_PROTOCOL_V2
       - DIRECT_WORKER_CALL_STATUS

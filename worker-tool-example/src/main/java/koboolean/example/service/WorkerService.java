@@ -14,7 +14,7 @@ import com.inframesh.node.dto.Usage;
 import com.inframesh.node.dto.worker.WorkerRequest;
 import com.inframesh.node.enums.FinishReason;
 import com.inframesh.node.enums.ToolChoiceMode;
-import com.inframesh.node.worker.DirectCalls;
+import com.inframesh.node.worker.WorkerCalls;
 import koboolean.example.tool.StaticToolCallback;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,9 +50,9 @@ public class WorkerService {
     public Mono<ChatResponse> invoke(WorkerRequest request) {
         log.debug("Handling invoke request, sessionId={}", request.sessionId());
 
-        // DirectCalls.blocking = fromCallable on boundedElastic, and a DIRECT call counts as running until the runtime call has really
+        // WorkerCalls.blocking = fromCallable on boundedElastic, and the call counts as running until the runtime call has really
         // returned (DIRECT_WORKER_CALL_STATUS).
-        return DirectCalls.blocking(() -> chatModel.call(toPrompt(request)))
+        return WorkerCalls.blocking(() -> chatModel.call(toPrompt(request)))
                 .map(this::toChatResponse);
     }
 
